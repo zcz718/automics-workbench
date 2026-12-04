@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run workbench tests when workbench JavaScript is saved",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)workbench/js/(?:[^/]+/)*[^/]+\\.js$",
+      "action": {
+        "type": "command",
+        "command": "(cd workbench && node --test)"
+      }
+    }
+  ]
+}

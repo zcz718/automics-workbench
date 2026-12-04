@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Automics Workbench · What did a real lung cancer study find?</title>
+  <meta name="description" content="See what a paper reported and what its data can show. Walk through one real study of lung cancer cells grown in a lab, using data saved with this page.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body class="lung-page">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-row">
+      <span class="wordmark">Automics</span>
+      <a class="mast-link" href="./">Check a claim in a live study</a>
+    </div>
+  </header>
+
+  <main id="main" class="wrap wb-layout">
+
+    <!-- Start: a question, a short answer, two actions -->
+    <section class="view home" id="panel-start" aria-labelledby="question">
+      <h1 id="question" tabindex="-1">What did a real lung cancer study find?</h1>
+      <p class="answer">One study of lung cancer cells grown in a lab traced an unexpected place where the cells began copying a gene's instructions.</p>
+      <div class="actions">
+        <a class="action action-primary" href="#find">What did they find?</a>
+        <a class="action action-secondary" href="#know">How do we know?</a>
+      </div>
+    </section>
+
+    <!-- 1. The finding, in ordinary words -->
+    <section class="view topic" id="panel-find" aria-labelledby="panel-find-title" hidden>
+      <p class="back"><a href="#start">Back to start</a></p>
+      <h2 id="panel-find-title" tabindex="-1">What they found</h2>
+      <p>Before a cell uses a gene, it makes a working copy of that gene's instructions. In these lab cells, some copies began inside a repeated stretch of lettering, one found in many places in our genetic material.</p>
+      <p class="reported-note">The same copies also included part of a nearby gene. <strong>This is the paper's report</strong> (Jang et al. 2019). This app has not confirmed it itself.</p>
+      <div class="details">
+        <details>
+          <summary><span class="summary-text"><span class="summary-title">The scientific names</span></span></summary>
+          <div class="detail-body">
+            <dl class="facts">
+              <dt>Working copy</dt>
+              <dd>RNA. Cells make it from DNA.</dd>
+              <dt>Repeated stretch</dt>
+              <dd>A DNA repeat. This one is called AluJb.</dd>
+              <dt>Nearby gene</dt>
+              <dd>LIN28B.</dd>
+              <dt>Where copying begins</dt>
+              <dd>The start of the RNA, also called its start site.</dd>
+            </dl>
+          </div>
+        </details>
+      </div>
+      <p class="next"><a class="action action-primary" href="#know">How do we know?</a></p>
+    </section>
+
+    <!-- 2. How do we know: reported versus checked, then the sources -->
+    <section class="view topic" id="panel-know" aria-labelledby="panel-know-title" hidden>
+      <p class="back"><a href="#start">Back to start</a></p>
+      <h2 id="panel-know-title" tabindex="-1">How do we know?</h2>
+
+      <div class="sources" aria-labelledby="sources-title">
+        <h3 id="sources-title" class="visually-hidden">The study and its data</h3>
+        <ul class="source-links">
+          <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6443099/" target="_blank" rel="noopener">Read the study<span class="visually-hidden"> (opens in a new tab)</span></a></li>
+          <li><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3124387" target="_blank" rel="noopener">Find the data file<span class="visually-hidden"> (opens in a new tab)</span></a></li>
+        </ul>
+      </div>
+
+      <p class="purpose">The question here: What can this public file tell us about the paper's finding?</p>
+
+      <p class="lead">The study grew lung cancer cells in a lab. Cells copy a gene's instructions into a working message called RNA. The scientists describe a message that began inside a repeated stretch of DNA and also carried part of a gene named LIN28B. Showing that takes two readings of one message: where it began, and the part from the gene. The public file this app holds shows beginnings only.</p>
+
+      <div class="two">
+        <article class="card card-paper" aria-labelledby="paper-title">
+          <p class="tag">Reported by the scientists</p>
+          <h3 id="paper-title">What the paper says</h3>
+          <p>Jang et al. (2019) reported pairs of readings from the same piece of RNA, in these cells and in a second lung cancer cell line. Because both readings come from one piece, together they tie that start to the gene.</p>
+          <p class="same-study">This is the same study as the public data, so it is not an independent check.</p>
+        </article>
+
+        <article class="card card-data" aria-labelledby="data-title">
+          <p class="tag">What this app could check itself</p>
+          <h3 id="data-title">What the public file shows</h3>
+          <p class="limit" id="limit"></p>
+          <p id="file-status" class="status" role="status">Checking the saved data…</p>
+          <div id="file-body" hidden>
+            <div class="count-row">
+              <span id="count" class="num"></span>
+              <p class="count-text">different places where RNA copies start in this repeat, in one sample</p>
+            </div>
+            <div id="plot" class="plot-wrap"></div>
+            <div class="axis" aria-hidden="true">
+              <span>left end of the repeat</span>
+              <span>right end of the repeat</span>
+            </div>
+            <p class="caption">Each thin line is one starting place. All lines are drawn the same height, so this shows where copies start, not how many. It does not show where any copy goes next.</p>
+            <p class="missing">The missing link: for each start, a second reading of the gene part from the same RNA copy. Without those pairs, where each copy goes next stays open.</p>
+          </div>
+          <p class="try-demo"><a class="action action-secondary" href="#whatif">Try made-up examples</a></p>
+          <p class="try-note">Made-up records show what would change the answer. They never change the real result.</p>
+        </article>
+      </div>
+
+      <div class="details">
+        <details>
+          <summary><span class="summary-text"><span class="summary-title">Positions and scores</span></span></summary>
+          <div class="detail-body">
+            <p id="table-status" class="status" role="status">Checking the saved data…</p>
+            <div id="table-wrap" hidden>
+              <p class="small">A saved subset of the public file: the one-base positions inside the repeat that have a nonzero deposited score. Scroll the table, or focus it and use the arrow keys.</p>
+              <div class="table-scroll" role="region" aria-labelledby="table-caption" tabindex="0">
+                <table>
+                  <caption id="table-caption">Starting positions inside the repeat (chr6, hg19, zero-based start) and their deposited scores</caption>
+                  <thead>
+                    <tr><th scope="col" class="num-col">#</th><th scope="col" class="num-col">Position</th><th scope="col" class="num-col">Score</th></tr>
+                  </thead>
+                  <tbody id="table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="summary-text"><span class="summary-title">Coordinates, checksums and limits</span></span></summary>
+          <div class="detail-body">
+            <dl class="facts">
+              <dt>Repeat</dt>
+              <dd>AluJb on hg19, chr6, zero-based half-open interval [105,384,699, 105,384,994). That is 295 DNA letters.</dd>
+              <dt>Sample</dt>
+              <dd>Series GSE113946, sample GSM3124387, H838, CAGE. Processed file <code>GSM3124387_CAGE_CTSS_H838.bedGraph.gz</code>.</dd>
+              <dt>What the count means</dt>
+              <dd>Different one-base positions with a nonzero deposited score inside this repeat, in one library. It is not a count of RNA molecules. The Workbench counts the positions in the file itself. The GEO web page does not show this tally.</dd>
+              <dt>Score sign</dt>
+              <dd>Scores can be positive or negative, and the table shows them as they are, including values such as -1. The file does not document the sign as a strand, so neither the picture nor the table treats the sign as a strand.</dd>
+              <dt>Transcript strand used by the check</dt>
+              <dd>The check requires both readings on the plus transcript strand. That comes from the published AluJb-to-LIN28B transcript, which runs on the plus strand (Jang et al. 2019, Supplementary Table 5, Sheet1 row 7, AluJb to LIN28B exon_2). Table 5 is cited for orientation only. Its own numeric interval differs from the hg19 interval above. The repeat itself is annotated on the minus strand by the hg19 UCSC RepeatMasker track at chr6 [105,384,699, 105,384,994). That describes the repeat, not the transcript. The strand never comes from a score sign.</dd>
+              <dt>What the check reads</dt>
+              <dd>The check reads structured experiment records, not raw alignment files. No read-count or alignment-quality cutoff is applied yet.</dd>
+              <dt>What the file leaves out</dt>
+              <dd>This processed file does not keep pairs of readings or splice junctions.</dd>
+              <dt>What the picture leaves out</dt>
+              <dd>No direction and no gene are drawn, because the file shows neither.</dd>
+              <dt>Saved subset</dt>
+              <dd>A local copy of the file's positions inside the repeat. The SHA-256 of its compact JSON rows is <code>535cb2fbab25c1125f5f18c23c6b7e2fb9dbc0440c608ef40af40d55ebbf3206</code>, checked before anything is shown. The source gzip's SHA-256 is <code>5cbe3ed8b6e340a9a2d02d737cdc4ecf21e49a902877593da49489b1193790cd</code>.</dd>
+              <dt>Checksum result</dt>
+              <dd><span id="integrity-note">Checking its checksum…</span> Nothing on this page is uploaded. The only outside links are the two sources.</dd>
+              <dt>Sources</dt>
+              <dd>
+                <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3124387" target="_blank" rel="noopener">GEO record GSM3124387<span class="visually-hidden"> (opens in a new tab)</span></a>.
+                <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6443099/" target="_blank" rel="noopener">Jang et al. 2019, Results accompanying figure 2b<span class="visually-hidden"> (opens in a new tab)</span></a>.
+              </dd>
+            </dl>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="summary-text"><span class="summary-title">The other kind of finding: two pieces joined</span></span></summary>
+          <div class="detail-body">
+            <p>Cells often cut RNA and rejoin the pieces. A join between a piece of RNA from the region containing this repeat and a piece from LIN28B shows that those two pieces sit together in one RNA.</p>
+            <p>It leaves open where that copy began. By itself, a join cannot show that a copy starting in this repeat reaches LIN28B.</p>
+          </div>
+        </details>
+      </div>
+
+      <p class="aside">Want to use the same reading on a live comparison? <a href="index.html?open=kidney">Open a real kidney study comparison</a>. It shows which groups were measured and what that does and does not support. This link needs the local service.</p>
+    </section>
+
+    <!-- 3. Made-up examples -->
+    <section class="view topic" id="panel-whatif" aria-labelledby="panel-whatif-title" hidden>
+      <p class="back"><a href="#know">Back to the evidence</a></p>
+      <h2 id="panel-whatif-title" tabindex="-1">What would change the answer?</h2>
+      <p class="hypo-banner"><strong>Hypothetical examples with made-up data.</strong> Nothing here changes the real result.</p>
+      <p>Pick a made-up file to see how the app's checker responds. It only says it confirmed the connection itself when one record shows a single RNA copy with both a start inside this repeat and a LIN28B reading, from the same kind of experiment.</p>
+      <div class="demo" role="group" aria-label="Two made-up records, side by side">
+        <div class="demo-card">
+          <h3>Made-up record A</h3>
+          <p class="hypo-label">Hypothetical. Made-up data.</p>
+          <p>Start reading: from RNA copy 1.</p>
+          <p>LIN28B reading: from RNA copy 2.</p>
+          <p>The two readings come from different copies, so they may not belong together.</p>
+          <button type="button" class="button" id="demo-different">Show the checker's response to record A</button>
+        </div>
+        <div class="demo-card">
+          <h3>Made-up record B</h3>
+          <p class="hypo-label">Hypothetical. Made-up data.</p>
+          <p>Start reading: from RNA copy 1.</p>
+          <p>LIN28B reading: from RNA copy 1.</p>
+          <p>Both readings come from one copy, so they belong together.</p>
+          <button type="button" class="button" id="demo-same">Show the checker's response to record B</button>
+        </div>
+      </div>
+      <div id="example-result" class="hypo-result" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">
+        <p class="hypo-label">Hypothetical example. Made-up data.</p>
+        <p class="verdict-back"><a href="#know">Back to the real evidence (public file)</a></p>
+        <p id="ex-placeholder">No example chosen yet.</p>
+        <p class="result-title" id="ex-title"></p>
+        <p id="ex-summary"></p>
+        <p id="ex-suitability"></p>
+        <p id="ex-finding"></p>
+        <p id="ex-counts" class="counts"></p>
+      </div>
+      <div class="demo-again" id="demo-again" hidden>
+        <p class="flip-note">What flips the verdict: whether the start reading and the LIN28B reading come from the same RNA copy. Made-up records A and B differ in only that.</p>
+        <p><button type="button" class="button" id="demo-other"></button></p>
+        <p><a href="#know">Back to the real evidence: the public file's starting positions</a></p>
+      </div>
+      <p class="return-real">Back to the real file: <a href="#know">its <span id="return-count"></span>starting positions</a> have no readings of the gene from the same RNA copy, so the real connection stays open. To practise the same reading on a live comparison, <a href="index.html?open=kidney">open a real kidney study comparison</a>. That link needs the local service.</p>
+      <fieldset id="example-choices">
+        <legend>Choose a made-up example</legend>
+      </fieldset>
+      <div class="details">
+        <details class="records" id="ex-records-wrap" hidden>
+          <summary><span class="summary-text"><span class="summary-title">Show the made-up records (technical)</span></span></summary>
+          <pre id="ex-records" tabindex="0" role="region" aria-label="Made-up records, technical view"></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <noscript>
+    <p class="wrap noscript">This page needs JavaScript to open its sections, check the saved data and draw the picture.</p>
+  </noscript>
+</body>
+</html>

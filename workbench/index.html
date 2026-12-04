@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Automics · Check a biology claim</title>
+  <meta name="description" content="Check a biology claim against what the study actually measured. Read the first-hand data behind a health report and see how the conclusion was reached.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/explore.js"></script>
+</head>
+<body class="explore explorer-page" data-stage="home" data-mode="daily">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-row">
+      <a class="wordmark" href="./">Automics</a>
+      <div id="search-dock" class="search-dock"></div>
+      <fieldset class="mode-switch" id="mode-switch">
+        <legend>View</legend>
+        <span class="mode-options">
+          <label class="mode-option"><input type="radio" name="mode" value="daily" checked> <span>Daily</span></label>
+          <label class="mode-option"><input type="radio" name="mode" value="nerdy"> <span>Nerdy</span></label>
+        </span>
+      </fieldset>
+      <p class="mode-key visually-hidden" id="mode-key"><strong>Daily</strong> overview. <strong>Nerdy</strong> values and sources.</p>
+    </div>
+  </header>
+
+  <main id="main" class="wrap wb-layout">
+
+    <!-- Shown when the page is not running on the local app. Visible without JavaScript, after a short delay. -->
+    <section class="service-note boot-note" id="service-note" aria-labelledby="service-note-title">
+      <h2 id="service-note-title">This page needs the local app</h2>
+      <p id="service-note-reason">Searching published studies needs the small local service that comes with this page.</p>
+      <ol>
+        <li>Clone <a href="https://github.com/zcz718/automics-workbench">the Workbench repository</a> and open a terminal in its root folder.</li>
+        <li>Run <code>python3 workbench/server.py --port 8767</code> with Python 3.11 or newer.</li>
+        <li>Open <a href="http://127.0.0.1:8767/">http://127.0.0.1:8767/</a>.</li>
+      </ol>
+      <p>Try <a href="lung.html">the interactive lung cancer walkthrough</a> or open a saved project in the <a href="handoff.html">handoff viewer</a>.</p>
+    </section>
+
+    <!-- Ask -->
+    <section class="ask" aria-labelledby="ask-title">
+      <h1 id="ask-title">Check a biology claim.</h1>
+
+      <div id="search-home">
+        <form id="ask-form" class="composer" novalidate>
+          <label for="question" class="field-label">Your question</label>
+          <div class="composer-row">
+            <input id="question" name="question" type="text" autocomplete="off" spellcheck="true" maxlength="300"
+                   placeholder="Question, gene, or GEO ID">
+            <button type="submit" class="button button-primary">Check</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Nerdy only. Compact scope bar under the Check form. It opens the Question Window by hand. -->
+      <div class="grill-bar nerdy-only" id="grill-bar">
+        <p class="grill-bar-scope">Scope: <span id="grill-summary">Broad</span></p>
+        <button type="button" id="grill-open" aria-haspopup="dialog" aria-controls="grill">Guide me</button>
+        <button type="button" id="grill-reset" hidden>Reset</button>
+      </div>
+
+      <!-- Nerdy only. Native dialog, opened by hand. Radios keep their names, values and broad defaults. -->
+      <dialog class="grill nerdy-only" id="grill" role="dialog" aria-modal="true" aria-labelledby="grill-title" aria-describedby="grill-hint grill-step-count">
+        <div class="grill-window">
+          <div class="grill-progress" aria-hidden="true"><div class="grill-progress-track"><span class="grill-progress-fill" id="grill-progress-fill"></span></div></div>
+
+          <div class="grill-head">
+            <h2 class="visually-hidden" id="grill-title">Question Window</h2>
+            <p class="grill-step-count" id="grill-step-count">Question 1 of 3</p>
+            <button type="button" id="grill-skip">Skip</button>
+          </div>
+          <p class="hint" id="grill-hint">Optional. These are your own statements. They apply to the next new check and never change a result already on screen.</p>
+
+          <div class="grill-stage">
+            <fieldset class="grill-row">
+              <legend>Organism</legend>
+              <p class="grill-prompt">Which organism are you checking?</p>
+              <div class="grill-choices">
+                <label class="grill-option"><input type="radio" name="grill-organism" data-grill="organism" value="human"> <span class="grill-key" aria-hidden="true">1</span> <span class="grill-choice-text"><span class="grill-choice-main">Human</span> <span class="grill-choice-sub">Patient or human tissue studies</span></span></label>
+                <label class="grill-option"><input type="radio" name="grill-organism" data-grill="organism" value="mouse"> <span class="grill-key" aria-hidden="true">2</span> <span class="grill-choice-text"><span class="grill-choice-main">Mouse</span> <span class="grill-choice-sub">Preclinical mouse models</span></span></label>
+                <label class="grill-option grill-option-broad"><input type="radio" name="grill-organism" data-grill="organism" value="unknown" checked> <span class="grill-key" aria-hidden="true">3</span> <span class="grill-choice-text"><span class="grill-choice-main">I don't know / keep broad</span></span></label>
+              </div>
+            </fieldset>
+            <fieldset class="grill-row">
+              <legend>Context</legend>
+              <p class="grill-prompt">What kind of sample context?</p>
+              <div class="grill-choices">
+                <label class="grill-option"><input type="radio" name="grill-context" data-grill="context" value="tissue"> <span class="grill-key" aria-hidden="true">1</span> <span class="grill-choice-text"><span class="grill-choice-main">Tissue</span> <span class="grill-choice-sub">Primary organ or biopsy samples</span></span></label>
+                <label class="grill-option"><input type="radio" name="grill-context" data-grill="context" value="cell_line"> <span class="grill-key" aria-hidden="true">2</span> <span class="grill-choice-text"><span class="grill-choice-main">Cell line</span> <span class="grill-choice-sub">Cells grown in a lab dish</span></span></label>
+                <label class="grill-option grill-option-broad"><input type="radio" name="grill-context" data-grill="context" value="unknown" checked> <span class="grill-key" aria-hidden="true">3</span> <span class="grill-choice-text"><span class="grill-choice-main">I don't know / keep broad</span></span></label>
+              </div>
+            </fieldset>
+            <fieldset class="grill-row">
+              <legend>Claim</legend>
+              <p class="grill-prompt">What kind of claim is it?</p>
+              <div class="grill-choices">
+                <label class="grill-option"><input type="radio" name="grill-claim" data-grill="claim" value="expression"> <span class="grill-key" aria-hidden="true">1</span> <span class="grill-choice-text"><span class="grill-choice-main">Expression</span> <span class="grill-choice-sub">Whether a gene is higher or lower</span></span></label>
+                <label class="grill-option"><input type="radio" name="grill-claim" data-grill="claim" value="survival"> <span class="grill-key" aria-hidden="true">2</span> <span class="grill-choice-text"><span class="grill-choice-main">Survival</span> <span class="grill-choice-sub">Whether it predicts patient outcome</span></span></label>
+                <label class="grill-option"><input type="radio" name="grill-claim" data-grill="claim" value="causation"> <span class="grill-key" aria-hidden="true">3</span> <span class="grill-choice-text"><span class="grill-choice-main">Causation</span> <span class="grill-choice-sub">Whether it directly causes the condition</span></span></label>
+                <label class="grill-option grill-option-broad"><input type="radio" name="grill-claim" data-grill="claim" value="unknown" checked> <span class="grill-key" aria-hidden="true">4</span> <span class="grill-choice-text"><span class="grill-choice-main">I don't know / keep broad</span></span></label>
+              </div>
+            </fieldset>
+            <p id="grill-ready" hidden role="status">Scope set for your next check.</p>
+          </div>
+
+          <div class="grill-foot">
+            <button type="button" id="grill-back" hidden>Back</button>
+            <div id="grill-crumbs" class="grill-crumbs"></div>
+            <p class="grill-keys-hint">Press 1 to 4, Esc to skip</p>
+          </div>
+        </div>
+      </dialog>
+
+      <section class="examples" aria-label="Example questions">
+        <ul class="example-list">
+          <li><button type="button" class="link-button" data-featured>Does EGLN3 cause kidney cancer or predict survival?</button></li>
+          <li><a class="link-button" href="lung.html">A saved lung cancer study (works offline)</a></li>
+          <li><button type="button" class="link-button" data-example="discovery">Has exercise been studied in human muscle?</button></li>
+        </ul>
+      </section>
+
+      <details class="preview stage-intro">
+        <summary id="preview-title">About this check</summary>
+        <ol class="preview-list">
+          <li><strong>1 Question.</strong> Your claim, and what it needs to be tested.</li>
+          <li><strong>2 Primary Study.</strong> The real study and its paper.</li>
+          <li><strong>3 Actual Sample Data.</strong> Every sample as a dot, with both group averages.</li>
+          <li><strong>4 What This Proves vs. Leaves Open.</strong> One sentence you could say aloud, and where the data stop.</li>
+        </ol>
+        <p class="scope">This looks only at published GEO gene-expression datasets, and only where comparable measured values are available. It describes research data and says nothing about anyone's health.</p>
+        <p><button type="button" class="link-button" data-example="kidney">Open the EGLN3 kidney comparison in study GDS507</button></p>
+      </details>
+
+      <p class="mode-help" id="mode-help"><strong>View.</strong> Daily is the overview. Nerdy adds the Grill Me rows, probes, sample IDs and values, the data file and a handoff package.</p>
+    </section>
+
+    <!-- One status line for every request. Mounted from load, only its text changes. -->
+    <p id="status" class="status-line" role="status" aria-live="polite"></p>
+    <p id="service-status" class="nerdy-only tech"></p>
+
+    <nav class="steps-nav" aria-label="Result steps">
+      <ol>
+        <li><a href="#step-search-title">1 Question</a></li>
+        <li><a href="#step-study-title">2 Primary Study</a></li>
+        <li><a href="#step-result-title">3 Actual Sample Data</a></li>
+        <li><a href="#stop-title">4 What This Proves vs. Leaves Open</a></li>
+      </ol>
+    </nav>
+
+    <!-- What is being assessed -->
+    <section class="step" id="step-search" aria-labelledby="step-search-title" hidden>
+      <p class="step-kicker">1 Question</p>
+      <h2 id="step-search-title" tabindex="-1">What we are looking for</h2>
+      <dl class="context">
+        <dt>Your question</dt>
+        <dd id="ctx-question"></dd>
+      </dl>
+      <p id="pending-note" class="pending-note"></p>
+
+      <div id="needs" class="needs" hidden>
+        <p class="needs-title" id="needs-title"></p>
+        <div id="needs-narrow" class="narrow" hidden>
+          <p class="narrow-label" id="narrow-label">A narrower question the data can address:</p>
+          <p class="narrow-question" id="narrow-question"></p>
+        </div>
+        <div class="button-row needs-actions">
+          <button type="button" class="button button-primary" id="needs-worked" hidden></button>
+          <button type="button" class="button button-primary" id="needs-offer" hidden></button>
+          <button type="button" class="button" id="needs-continue">Browse topic matches</button>
+        </div>
+        <p id="needs-checked" class="needs-checked"></p>
+        <details class="needs-more" id="needs-more">
+          <summary>Why, and what each button does</summary>
+          <ul id="needs-list"></ul>
+          <p id="needs-room">A comparison of gene readings between groups shows how active a gene is in those samples. Other studies may have collected experimental or patient-outcome data. This page does not compare those.</p>
+          <p class="hint" id="narrow-hint"></p>
+        </details>
+        <p id="needs-after" class="needs-after" hidden></p>
+      </div>
+
+      <details class="terms-disclosure" id="terms-disclosure">
+      <summary>Edit search terms</summary>
+      <form id="terms-form" class="terms" novalidate>
+        <div class="terms-grid">
+          <div>
+            <label for="terms" class="field-label">Search words</label>
+            <p class="hint" id="terms-hint">Taken from your question. Edit them to change what is searched.</p>
+            <input id="terms" type="text" autocomplete="off" maxlength="200" aria-describedby="terms-hint">
+          </div>
+          <div>
+            <label for="accession" class="field-label">Or a study ID</label>
+            <p class="hint" id="accession-hint">Such as GDS507. A series ID such as GSE781 searches for the datasets made from it.</p>
+            <input id="accession" type="text" autocomplete="off" maxlength="12" aria-describedby="accession-hint" spellcheck="false">
+          </div>
+        </div>
+        <button type="submit" class="button">Search again</button>
+        <p class="nerdy-only tech" id="search-query"></p>
+      </form>
+      </details>
+    </section>
+
+    <div id="study-home">
+    <!-- The chosen study -->
+    <section class="step" id="step-study" aria-labelledby="step-study-title" hidden>
+      <p class="step-kicker">2 Primary Study</p>
+      <h2 id="step-study-title" tabindex="-1">Study</h2>
+      <div id="study-body"></div>
+
+      <div class="study-controls">
+      <form id="gene-form" class="pick" novalidate hidden>
+        <h3>Compare a gene between two groups</h3>
+        <label for="gene" class="field-label">Gene</label>
+        <p class="hint" id="gene-hint">Its short symbol, such as EGLN3.</p>
+        <div class="composer-row">
+          <input id="gene" type="text" autocomplete="off" spellcheck="false" maxlength="32" aria-describedby="gene-hint">
+          <button type="submit" class="button">Look up gene</button>
+        </div>
+        <div id="probe-area"></div>
+      </form>
+
+      <div id="group-area" class="pick" hidden>
+        <p class="field-label" id="groups-label">The two groups</p>
+        <p class="hint" id="groups-hint">Only groups from the same comparison in this study are offered together.</p>
+        <div class="group-grid">
+          <div>
+            <label for="group-a" class="field-label-small">First group</label>
+            <select id="group-a" aria-describedby="groups-hint"></select>
+          </div>
+          <div>
+            <label for="group-b" class="field-label-small">Second group</label>
+            <select id="group-b" aria-describedby="groups-hint"></select>
+          </div>
+        </div>
+        <button type="button" class="button" id="swap">Swap the groups</button>
+        <p id="groups-note" class="hint"></p>
+        <fieldset class="design-choice" id="design-area" hidden>
+          <legend class="field-label-small">Kind of comparison</legend>
+          <label class="choice"><input type="radio" name="design" value="unpaired" checked> Group averages</label>
+          <label class="choice"><input type="radio" name="design" value="paired"> Matched pairs (the same individual in both groups)</label>
+          <p class="hint">Matched pairs works only where the study records which samples belong to the same individual.</p>
+        </fieldset>
+      </div>
+      </div>
+    </section>
+
+    </div>
+
+    <!-- Studies -->
+    <section class="step" id="step-studies" aria-labelledby="step-studies-title" hidden>
+      <h2 id="step-studies-title" tabindex="-1">Has this been studied?</h2>
+      <div id="studies-answer"></div>
+      <ol id="study-list" class="study-list"></ol>
+    </section>
+
+    <!-- The comparison -->
+    <section class="step" id="step-result" aria-labelledby="step-result-title" hidden>
+      <p class="step-kicker">3 Actual Sample Data</p>
+      <h2 id="step-result-title" tabindex="-1">What the data show</h2>
+      <div id="result-body"></div>
+      <div id="result-next" class="next-steps" hidden>
+        <h3>What next</h3>
+        <ul class="next-list">
+          <li>Practise the same reading on a published claim. <a href="lung.html">See what a paper reported and what its data can show</a>. It is a saved lung cancer study that works without the service.</li>
+          <li>Check a different claim. <button type="button" class="link-button" id="ask-again">Go to the question box</button></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Nerdy only. The package is built only when the visitor presses the button, never by switching view.
+         Its status line is its own and is mounted from load. -->
+    <p id="package-status" class="status-line nerdy-only" role="status" aria-live="polite"></p>
+    <section class="step nerdy-only" id="step-package" aria-labelledby="step-package-title" hidden>
+      <h2 id="step-package-title" tabindex="-1">Hand this comparison to a coding agent</h2>
+      <p>The page ran no model. A package is a record of this one comparison, not a new finding. The local service builds it with the frozen Automics 0.4.0 engine, and the engine's check covers the package, not the biology.</p>
+      <div class="button-row">
+        <button type="button" class="button button-primary" id="package-build" disabled>Build the checked Automics package</button>
+      </div>
+      <p class="hint" id="package-note"></p>
+      <div id="package-view" role="group" aria-label="Automics package" tabindex="-1"></div>
+
+      <div class="cli" aria-labelledby="cli-title">
+        <h3 id="cli-title">Ask Kiro to work from the package</h3>
+        <ol class="cli-steps">
+          <li>Download the ZIP above and unzip it. The folder is called <code>automics-handoff</code>.</li>
+          <li>Open a terminal in the Automics project folder, the one that holds the <code>skills</code> folder.</li>
+          <li>Paste one command. Kiro asks you for the extracted folder, so nothing from this page is typed into the command.</li>
+        </ol>
+        <div class="cli-item">
+          <p class="cli-label" id="cli-nerdy-label">Full method (Nerdy skill)</p>
+          <pre class="cli-command" tabindex="0" role="region" aria-labelledby="cli-nerdy-label"><code id="cli-nerdy">kiro-cli chat "Follow skills/automics-nerdy/SKILL.md. I have extracted a Workbench handoff folder. Ask me for that folder first, then read its 00_inputs/context.json before anything else."</code></pre>
+          <button type="button" class="button" data-copy="cli-nerdy" aria-describedby="cli-nerdy-label">Copy the Nerdy command</button>
+        </div>
+        <div class="cli-item">
+          <p class="cli-label" id="cli-daily-label">Plain-words answer (Daily skill)</p>
+          <pre class="cli-command" tabindex="0" role="region" aria-labelledby="cli-daily-label"><code id="cli-daily">kiro-cli chat "Follow skills/automics-daily/SKILL.md. I have extracted a Workbench handoff folder. Ask me for that folder first, then read its 00_inputs/context.json before anything else."</code></pre>
+          <button type="button" class="button" data-copy="cli-daily" aria-describedby="cli-daily-label">Copy the Daily command</button>
+        </div>
+        <p id="copy-status" class="hint" role="status" aria-live="polite"></p>
+      </div>
+      <p class="hint">Already have a handoff? <a href="handoff.html">Open a saved handoff file or folder</a>. That page reads only the files you choose.</p>
+    </section>
+  </main>
+
+  <footer class="wrap site-foot nerdy-only">
+    <p><a href="handoff.html">Open a saved handoff</a></p>
+  </footer>
+
+  <noscript>
+    <p class="wrap noscript">This page needs JavaScript. <a href="lung.html">The lung cancer walkthrough</a> also needs it.</p>
+  </noscript>
+</body>
+</html>

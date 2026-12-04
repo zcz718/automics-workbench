@@ -1,0 +1,9 @@
+{
+  "name": "automics-workbench-h838-view",
+  "private": true,
+  "type": "module",
+  "description": "Automics Workbench: a study explorer for published GEO datasets, and a static lung cancer walkthrough. No dependencies.",
+  "scripts": {
+    "test": "node --test"
+  }
+}
