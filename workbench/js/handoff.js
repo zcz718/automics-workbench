@@ -510,7 +510,10 @@ export function renderPackage(model, { onExport = null, level = 3 } = {}) {
   root.append(el(`h${level}`, { text: model.heading, attrs: { id: titleId, tabindex: '-1' } }));
 
   root.append(checkBadge(model));
-  root.append(el('p', { class: 'muted', text: `${model.engineLine} The check covers the package structure. It does not judge the biology. Manifest schema ${model.schemaVersion}.` }));
+  // One scope line right beside the check. The standalone viewer did not run the check, so it says so.
+  root.append(el('p', { class: model.source === 'service' ? 'handoff-scope' : 'muted', text: model.source === 'service'
+    ? `${model.engineLine} The check covers the package structure, not the biology.`
+    : `${model.engineLine} The check covers the package structure. It does not judge the biology. Manifest schema ${model.schemaVersion}.` }));
   for (const note of model.notes || []) root.append(el('p', { class: 'muted', text: note }));
   if (model.check?.output) {
     root.append(el('details', { class: 'pkg-details' }, [
@@ -518,7 +521,8 @@ export function renderPackage(model, { onExport = null, level = 3 } = {}) {
       region('Output of the Automics check', el('pre', {}, el('code', { text: model.check.output })), 'pkg-pre'),
     ]));
   }
-  if (model.facts?.length) root.append(sub('What this package describes'), facts(model.facts));
+  const described = model.source === 'service' ? [...(model.facts || []), ['Manifest schema', model.schemaVersion]] : model.facts;
+  if (described?.length) root.append(sub('What this package describes'), facts(described));
 
   // Output to script map.
   const mapId = nextId('pkg-map');
@@ -686,14 +690,14 @@ export function createPackageSession({ fetchFn = (...args) => globalThis.fetch(.
 
 function statusWords(s) {
   if (s.exportStatus === 'loading') return 'Preparing the ZIP of this package. This is not a result.';
-  if (s.exportStatus === 'done') return `ZIP downloaded as ${s.exported}. The package is a record of this comparison, not a new finding.`;
+  if (s.exportStatus === 'done') return `ZIP downloaded as ${s.exported}.`;
   if (s.exportStatus === 'error') return `The ZIP could not be prepared. ${describeFailure(s.exportError).message} The package on screen is unchanged.`;
   if (s.status === 'loading') return 'Building the Automics package for this comparison. This is not a result yet.';
   if (s.status === 'error') return `The package could not be built. ${describeFailure(s.error).message} This is not a result.`;
   if (s.status === 'done') {
     const c = s.model.check;
     return c.ok && c.errors === 0 && c.warnings === 0
-      ? 'Package ready. The Automics check reported 0 errors and 0 warnings. It checks the package, not the biology.'
+      ? 'Package ready. The Automics check reported 0 errors and 0 warnings.'
       : `Package ready, but the Automics check reported ${c.errors} ${plural(c.errors, 'error')} and ${c.warnings} ${plural(c.warnings, 'warning')}.`;
   }
   if (s.withdrawn) return 'The package shown earlier is out of date, because the comparison or your Grill Me answers changed. It was withdrawn. It is not a result.';

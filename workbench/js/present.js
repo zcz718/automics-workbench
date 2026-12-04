@@ -295,9 +295,14 @@ export function describeSlide(data, w = describeComparison(data)) {
   if (w.paired) sentence = w.headline;
   else if (w.direction === 'equal') sentence = `In this study, the average ${data.gene} reading was exactly the same in ${a.phrase} and ${b.phrase}.`;
   else sentence = `In this study, ${high.phrase} had higher average ${data.gene} readings than ${low.phrase}.`;
+  const groupName = (group) => useWords ? group.phrase : `the “${group.label}” group`;
+  const comparison = w.direction === 'equal'
+    ? `the same in ${groupName(a)} and ${groupName(b)}`
+    : `higher in ${groupName(high)} than in ${groupName(low)}`;
+  const dailySentence = `Average ${data.gene} readings were ${comparison}${w.paired ? ' among matched samples' : ''}.`;
   // One short block for the overview. Factors, calculation and method stay in the detailed view.
   const stop = 'This compares average readings in two groups of samples. It cannot show that the gene causes the difference or predicts survival. That needs a study designed to test cause, or patient outcomes followed over time.';
-  return { sentence, groups: [a, b], gloss: [...new Set([a.gloss, b.gloss].filter(Boolean))], stop, factors: w.factorsDaily };
+  return { sentence, dailySentence, groups: [a, b], gloss: [...new Set([a.gloss, b.gloss].filter(Boolean))], stop, factors: w.factorsDaily };
 }
 
 // ---------- errors ----------

@@ -74,9 +74,9 @@ function fakeApi(overrides = {}) {
       calls.push(['probes', acc, gene]);
       return overrides.probes ? overrides.probes(acc, gene) : { probes: [{ id: '222433_at', gene }], skipped: 0, notes: [] };
     },
-    compare: async (req) => {
+    compare: async (req, options) => {
       calls.push(['compare', { ...req }]);
-      return overrides.compare ? overrides.compare(req) : compareResult(req);
+      return overrides.compare ? overrides.compare(req, options) : compareResult(req);
     },
   };
   return api;
@@ -380,6 +380,57 @@ test('a reply for groups that were changed meanwhile is never shown', async () =
   assert.ok(compareIsCurrent(s));
 });
 
+test('changing the featured groups cancels the companion comparisons and keeps the new result', async () => {
+  const pending = [];
+  let mainSignal;
+  const api = fakeApi({
+    compare: (req, { signal }) => {
+      if (req.a !== 'tumor') return compareResult(req);
+      if (req.gene === 'EGLN3') {
+        mainSignal = signal;
+        return compareResult(req);
+      }
+      const d = deferred();
+      pending.push({ d, req, signal });
+      return d.promise;
+    },
+  });
+  const c = createController({ api });
+  const featured = c.runFeatured();
+  try {
+    await settle();
+    assert.deepEqual(pending.map(({ req }) => req.gene), ['ANGPTL4', 'NNMT']);
+    assert.ok(mainSignal);
+    assert.ok(pending.every(({ signal }) => signal === mainSignal && !signal.aborted));
+    const before = api.calls.length;
+    await c.swapGroups();
+    assert.ok(mainSignal.aborted);
+    assert.deepEqual(api.calls.slice(before), [
+      ['compare', { accession: 'GDS507', gene: 'EGLN3', probe: '222433_at', a: 'normal', b: 'tumor' }],
+    ]);
+    const swapped = c.getState().compare;
+    assert.ok(compareIsCurrent(c.getState()));
+    for (const { d, req } of pending) d.resolve(compareResult(req));
+    await featured;
+    assert.equal(c.getState().compare, swapped);
+  } finally {
+    for (const { d, req } of pending) d.resolve(compareResult(req));
+    await featured;
+  }
+});
+
+test('a personal kidney-tumour question does not open the featured comparison', async () => {
+  const api = fakeApi();
+  const c = createController({ api });
+  const asked = 'Which genes are more active in my kidney tumour?';
+  c.setQuestion(asked);
+  await c.submitQuestion();
+  assert.equal(c.getState().asked, asked);
+  assert.equal(c.getState().route, '');
+  assert.equal(c.getState().compare.status, 'idle');
+  assert.ok(api.calls.every(([action]) => action === 'search'));
+});
+
 test('an older search reply never replaces a newer one', async () => {
   const replies = {};
   const api = fakeApi({
@@ -623,6 +674,36 @@ test('empty search words ask for topic words instead of searching', async () => 
   assert.match(statusText(c.getState()), /topic words/);
 });
 
+test('"How long can people be healthy without sleeping?" is held as a health-duration question, then searches once for sleep deprivation', async () => {
+  const api = fakeApi();
+  const c = createController({ api });
+  const original = 'How long can people be healthy without sleeping?';
+  c.setQuestion(original);
+  await c.submitQuestion();
+  assert.equal(api.calls.length, 0, 'nothing is fetched before the offer is used');
+  let s = c.getState();
+  assert.ok(needsHold(s));
+  assert.deepEqual(s.interpretation.needs.map((n) => n.kind), ['health_duration']);
+  assert.equal(s.interpretation.offer, 'Has sleep deprivation been studied?');
+  await c.useOffer();
+  s = c.getState();
+  assert.deepEqual(api.calls, [['search', 'sleep deprivation']]);
+  assert.equal(s.asked, original);
+  assert.equal(s.question, original);
+  assert.equal(s.interpretation.text, original);
+  assert.deepEqual(s.interpretation.genes, []);
+  assert.equal(needsHold(s), false);
+  assert.equal(s.compare.status, 'idle', 'no comparison is made');
+  assert.equal(compareRequest(s), null);
+  assert.deepEqual(interpretQuestion('How long is it safe to fast?').needs.map((n) => n.kind), ['health_duration']);
+  // Ordinary discovery and measurement questions get no new guardrail.
+  assert.deepEqual(interpretQuestion('Has sleep deprivation been studied in human muscle?').needs, []);
+  assert.deepEqual(interpretQuestion('How does EGLN3 activity differ between kidney tumours and nearby normal tissue?').needs, []);
+  // An ordinary sleep-loss question keeps the visitor's words, and a qualified duration question keeps its disease.
+  assert.deepEqual(interpretQuestion('Has sleep loss been studied?').terms, ['sleep', 'loss']);
+  assert.ok(interpretQuestion('How long can people with asthma stay healthy without sleeping?').terms.includes('asthma'));
+});
+
 // ---------- the page ----------
 
 const html = read('index.html');
@@ -655,7 +736,7 @@ test('the first view is one question box with the Grill Me rows apart from it, a
   assert.ok(!grill.includes('<form'));
   assert.equal((ask.match(/<input\b/g) || []).length, 11, 'one text box and ten Grill Me radios');
   // Three specimen links: the featured question, the saved lung route and the discovery example.
-  assert.match(ask, /data-featured>Does EGLN3 cause kidney cancer or predict survival\?<\/button>/);
+  assert.match(ask, /data-featured>Which genes are more active in kidney tumours\?<\/button>/);
   assert.match(ask, /href="lung\.html"/);
   assert.match(ask, /data-example="discovery">/);
   // The optional direct kidney route is kept, but it is not one of the three specimen links.
@@ -702,7 +783,7 @@ test('research text is written with textContent and links only after a scheme ch
 
 test('scrollable tables in the explorer are keyboard reachable and named', () => {
   const regions = explore.match(/class: 'table-scroll', attrs: \{[^}]*\}/g) || [];
-  assert.equal(regions.length, 3, 'groups, matched pairs and samples');
+  assert.equal(regions.length, 4, 'groups, matched pairs, samples and gene averages');
   for (const r of regions) {
     assert.match(r, /role: 'region'/);
     assert.match(r, /tabindex: '0'/);

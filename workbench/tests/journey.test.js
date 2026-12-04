@@ -201,6 +201,7 @@ test('the kidney slide gives one sentence to say aloud, plain group names and bo
   assert.match(words.gap, /The gap between the two averages is 3,624\./);
   const slide = describeSlide(data, words);
   assert.equal(slide.sentence, 'In this study, kidney tumour samples had higher average EGLN3 readings than nearby normal tissue.');
+  assert.equal(slide.dailySentence, 'Average EGLN3 readings were higher in kidney tumour samples than in nearby normal tissue.');
   assert.deepEqual(slide.groups.map((g) => g.text), [
     'RCC (kidney tumour): 3,788 across 9 measurements',
     'normal (nearby normal tissue): 164.7 across 8 measurements',
@@ -224,6 +225,7 @@ test('swapping the groups keeps the order the visitor chose and the same directi
 test('the slide takes its direction and numbers from the reply, and plain names only for a known study', () => {
   const lower = reply({ a: side('rcc-id', 'RCC', NORMAL_VALUES, 'GSM10'), b: side('normal-id', 'normal', RCC_VALUES, 'GSM20') });
   assert.equal(describeSlide(lower).sentence, 'In this study, nearby normal tissue had higher average EGLN3 readings than kidney tumour samples.');
+  assert.equal(describeSlide(lower).dailySentence, 'Average EGLN3 readings were higher in nearby normal tissue than in kidney tumour samples.');
   // Another study with the same labels gets no kidney wording.
   const other = reply({ accession: 'GDS999', gene: 'TP53' });
   const slide = describeSlide(other);
@@ -235,6 +237,7 @@ test('the slide takes its direction and numbers from the reply, and plain names 
   // Equal averages are said plainly.
   const same = reply({ a: side('a', 'drug', [2, 2], 'S1'), b: side('b', 'control', [2, 2], 'S2'), accession: 'GDS1' });
   assert.match(describeSlide(same).sentence, /exactly the same in samples in the \u201Cdrug\u201D group and samples in the \u201Ccontrol\u201D group/);
+  assert.equal(describeSlide(same).dailySentence, 'Average EGLN3 readings were the same in the “drug” group and the “control” group.');
 });
 
 test('a matched-pairs result keeps its own sentence', () => {
@@ -244,6 +247,7 @@ test('a matched-pairs result keeps its own sentence', () => {
   data.paired = { factor: 'individual', nPairs: 2, pairs: [], unpairedA: [], unpairedB: [] };
   const slide = describeSlide(data);
   assert.match(slide.sentence, /^Across 2 matched pairs, EGLN3 readings are higher on average in after than in the matched before sample/);
+  assert.match(slide.dailySentence, /higher in the “after” group than in the “before” group among matched samples\./);
 });
 
 test('the one limit is short, scopes cause and survival to this comparison, and claims nothing statistical', () => {
@@ -262,9 +266,10 @@ test('the one limit is short, scopes cause and survival to this comparison, and 
 
 // ---------- the featured question and its worked route ----------
 
-test('the featured question is flagged for cause and survival and has one worked route', () => {
-  const q = interpretQuestion(FEATURED_QUESTION);
-  assert.equal(FEATURED_QUESTION, 'Does EGLN3 cause kidney cancer or predict survival?');
+const CAUSE_OR_SURVIVAL = 'Does EGLN3 cause kidney cancer or predict survival?';
+
+test('a question about cause and survival still needs a narrower worked route', () => {
+  const q = interpretQuestion(CAUSE_OR_SURVIVAL);
   assert.deepEqual(q.needs.map((n) => n.kind).sort(), ['causality', 'survival']);
   assert.deepEqual(q.genes, ['EGLN3']);
   assert.deepEqual(q.terms, ['kidney', 'cancer']);
@@ -280,7 +285,7 @@ test('the featured question is flagged for cause and survival and has one worked
   for (const route of WORKED_ROUTES) assert.ok(!/\d{3,}/.test(JSON.stringify(route).replace(route.accession, '')), 'no result is stored');
 });
 
-test('clicking and typing the featured question reach the same guardrail before any request', async () => {
+test('clicking and typing the featured question load the same three comparisons directly', async () => {
   const clickedApi = fakeApi();
   const clicked = createController({ api: clickedApi });
   await clicked.runFeatured();
@@ -290,33 +295,41 @@ test('clicking and typing the featured question reach the same guardrail before 
   await typed.submitQuestion();
   for (const [api, c] of [[clickedApi, clicked], [typedApi, typed]]) {
     const s = c.getState();
-    assert.equal(api.calls.length, 0, 'nothing is searched, opened or compared yet');
-    assert.ok(needsHold(s));
+    assert.deepEqual(api.calls, [
+      ['study', 'GDS507'],
+      ['probes', 'GDS507', 'EGLN3'],
+      ['compare', { accession: 'GDS507', gene: 'EGLN3', probe: '222433_at', a: 'rcc-id', b: 'normal-id' }],
+      ['compare', { accession: 'GDS507', gene: 'ANGPTL4', probe: '223333_s_at', a: 'rcc-id', b: 'normal-id' }],
+      ['compare', { accession: 'GDS507', gene: 'NNMT', probe: '231559_at', a: 'rcc-id', b: 'normal-id' }],
+    ]);
+    assert.equal(needsHold(s), false);
     assert.equal(s.asked, FEATURED_QUESTION);
     assert.equal(s.question, FEATURED_QUESTION);
     assert.equal(s.narrowed, '');
-    assert.equal(s.route, '');
-    assert.equal(s.compare.status, 'idle');
-    assert.equal(s.study.status, 'idle');
+    assert.equal(s.route, 'kidney');
+    assert.ok(compareIsCurrent(s));
     assert.equal(s.search.status, 'idle');
   }
   const a = clicked.getState();
   const b = typed.getState();
   assert.deepEqual(a.interpretation, b.interpretation);
   assert.equal(statusText(a), statusText(b));
-  assert.match(statusText(a), /Choose how to continue/);
+  assert.deepEqual(clickedApi.calls, typedApi.calls);
 });
 
 test('the worked route opens the real study with the ordered groups and keeps both questions', async () => {
   const api = fakeApi();
   const c = createController({ api });
-  await c.runFeatured();
+  c.setQuestion(CAUSE_OR_SURVIVAL);
+  await c.submitQuestion();
+  assert.ok(needsHold(c.getState()));
+  assert.deepEqual(api.calls, []);
   await c.openWorkedRoute();
   const s = c.getState();
   assert.deepEqual(api.calls.map((x) => x[0]), ['study', 'probes', 'compare']);
   assert.deepEqual(api.calls[2][1], { accession: 'GDS507', gene: 'EGLN3', probe: '222433_at', a: 'rcc-id', b: 'normal-id' });
-  assert.equal(s.question, FEATURED_QUESTION);
-  assert.equal(s.asked, FEATURED_QUESTION);
+  assert.equal(s.question, CAUSE_OR_SURVIVAL);
+  assert.equal(s.asked, CAUSE_OR_SURVIVAL);
   assert.equal(s.narrowed, EXAMPLES[0].question);
   assert.equal(s.route, 'kidney');
   assert.equal(s.suggested, true);
@@ -361,7 +374,8 @@ test('the worked route does nothing for a question it does not fit', async () =>
 test('browse topic matches stays a topic search and no measurement is claimed', async () => {
   const api = fakeApi();
   const c = createController({ api });
-  await c.runFeatured();
+  c.setQuestion(CAUSE_OR_SURVIVAL);
+  await c.submitQuestion();
   await c.acknowledgeNeeds();
   assert.deepEqual(api.calls, [['search', 'kidney cancer']]);
   const s = c.getState();
@@ -417,9 +431,10 @@ test('the walkthrough carries the question, the missing link and a side-by-side 
   assert.match(lung, /<p class="missing">The missing link:/);
   const whatif = lung.match(/<section class="view topic" id="panel-whatif"[\s\S]*?<\/section>/)[0];
   const demo = whatif.match(/<div class="demo"[\s\S]*?<p class="return-real">/)[0];
-  assert.equal((demo.match(/Hypothetical\. Made-up data\./g) || []).length, 2, 'each record says it is hypothetical');
-  assert.match(demo, /Made-up record A/);
-  assert.match(demo, /Made-up record B/);
+  assert.equal((demo.match(/Hypothetical\. Made-up data\./g) || []).length, 0, 'the one hypothetical label is the banner above the records');
+  assert.match(whatif, /Hypothetical examples with made-up data\./);
+  assert.match(demo, /<h3>Record A<\/h3>/);
+  assert.match(demo, /<h3>Record B<\/h3>/);
   assert.match(demo, /from RNA copy 1[\s\S]*from RNA copy 2/);
   assert.match(demo, /id="demo-different"/);
   assert.match(demo, /id="demo-same"/);
@@ -510,7 +525,7 @@ test('the first view fits the form, both routes and the view key into a phone sc
   const index = read('index.html');
   const sheet = parseCss(read('styles.css'));
   // The key sits beside the switch in the header, so it is seen with the promise.
-  assert.match(index, /<p class="mode-key[^"]*" id="mode-key"><strong>Daily<\/strong> overview\. <strong>Nerdy<\/strong> values and sources\.<\/p>/);
+  assert.match(index, /<p class="mode-key[^"]*" id="mode-key"><strong>Daily<\/strong> finding first\. <strong>Nerdy<\/strong> technical details open\.<\/p>/);
   // The Check form comes straight after the heading, then the specimen links.
   // Cut by comment markers: the Grill Me section is a <section> inside the ask section.
   const ask = index.slice(index.indexOf('<section class="ask"'), index.indexOf('<!-- One status line'));
@@ -599,20 +614,21 @@ test('beside the made-up verdict the flipping condition and the way back to the 
 test('the invitation to the made-up records comes before every technical disclosure and needs no data', () => {
   const lung = read('lung.html');
   const know = lung.match(/<section class="view topic" id="panel-know"[\s\S]*?<!-- 3\./)[0];
-  const invite = know.indexOf('href="#whatif">Try made-up examples</a>');
+  const invite = know.indexOf('href="#whatif">Compare two made-up records</a>');
   assert.ok(invite > know.indexOf('class="missing"'));
   assert.ok(invite < know.indexOf('<div class="details">'));
   assert.equal((know.match(/href="#whatif"/g) || []).length, 1, 'one invitation, not a second one after the disclosures');
   const card = know.match(/<article class="card card-data"[\s\S]*?<\/article>/)[0];
   assert.ok(card.indexOf('id="file-body"') < card.indexOf('class="try-demo"'));
-  assert.match(card, /Made-up records show what would change the answer\. They never change the real result\./);
+  assert.match(card, /See why both readings need to come from the same RNA copy\./);
+  assert.ok(!/never change the real result/.test(card), 'the invitation does not repeat the banner');
 });
 
 test('the way back to the real evidence sits beside the hypothetical verdict, before its explanation', () => {
   const lung = read('lung.html');
   const css = read('styles.css');
   const region = lung.match(/<div id="example-result"[\s\S]*?<\/div>/)[0];
-  assert.ok(region.indexOf('Hypothetical example. Made-up data.') < region.indexOf('href="#know">Back to the real evidence (public file)</a>'));
+  assert.ok(region.indexOf('Hypothetical example.') < region.indexOf('href="#know">Back to the real evidence (public file)</a>'));
   assert.ok(region.indexOf('href="#know"') < region.indexOf('id="ex-title"'), 'before the title and the long text');
   assert.ok(!region.includes('Checked here'));
   // The other record and the fuller return line stay below it.
@@ -738,4 +754,53 @@ test('the Grill Me modal is a native dialog with three radio rows, after the Che
   // The page never reads the rows as a form: no submit, no name posted anywhere.
   assert.ok(!ask.slice(ask.indexOf('<form id="ask-form"'), ask.indexOf('</form>')).includes('data-grill'));
   assert.ok(!grill.includes('<form'));
+});
+
+// ---------- review fixes, 4 December 2026 ----------
+
+test('the landing scope sentence and the saved lung example read as available', () => {
+  const index = read('index.html');
+  assert.match(index, /<p class="home-note home-lede">Check finds a published study and shows what it measured\.<\/p>/);
+  assert.match(index, /<a class="link-button" href="lung\.html">Saved example: [^<]+<\/a>/);
+  assert.ok(!/\(offline\)/.test(index), 'the lung example is not described as unavailable');
+  assert.ok(index.includes('data-featured'), 'the featured kidney question stays');
+});
+
+test('the submitted question stays visible on the guardrail and is labelled apart from the narrower question', () => {
+  const index = read('index.html');
+  const css = read('styles.css');
+  assert.match(index, /<dt>You asked<\/dt>\s*<dd id="ctx-question"><\/dd>/);
+  assert.match(index, /id="narrow-label"/);
+  // Only the step heading is clipped on the guardrail. The question line is never clipped by that rule.
+  const clip = css.match(/#step-search:has\(#needs:not\(\[hidden\]\)\)[^{]*\{/g) || [];
+  assert.ok(clip.length > 0);
+  for (const selector of clip) assert.ok(!/\.context/.test(selector), `question line is not clipped: ${selector}`);
+  assert.match(css, /#step-search > \.context dd \{[^}]*overflow-wrap:\s*anywhere/);
+  // The text comes from the submitted question, not from the docked input.
+  assert.match(read('js/explore.js'), /\$\('ctx-question'\)\.textContent = state\.asked \|\| state\.question;/);
+});
+
+test('the Daily metric strip has a short third label and one helper line', () => {
+  const explore = read('js/explore.js');
+  assert.match(explore, /dailyNodes: \[text\('Difference'\)\]/);
+  assert.match(explore, /dailyNodes: \[text\('Paired difference'\)\]/);
+  assert.ok(!/Difference between group averages|Average paired difference/.test(explore), 'the long Daily label is gone');
+  assert.match(explore, /first average minus second average, not paired\. Values use the study\\u2019s original scale\./);
+  assert.match(explore, /average of \$\{data\.paired\.nPairs\} matched-pair differences, first minus second/);
+  // Nerdy keeps its labels.
+  assert.match(explore, /Difference of averages, a minus b \(not paired\)/);
+  assert.match(explore, /Average of paired differences, a minus b \(\$\{data\.paired\.nPairs\} pairs\)/);
+});
+
+test('the in-app handoff states its scope once beside the check, and the download is the filled action', () => {
+  const handoff = read('js/handoff.js');
+  const index = read('index.html');
+  assert.match(handoff, /class: model\.source === 'service' \? 'handoff-scope' : 'muted'/);
+  assert.match(handoff, /The check covers the package structure, not the biology\./);
+  assert.ok(!/It checks the package, not the biology\./.test(handoff));
+  assert.ok(!/engine's check covers the package/.test(index));
+  // The standalone viewer keeps its own precise line.
+  assert.match(handoff, /This page did not run the Automics check again\./);
+  assert.match(read('js/explore.js'), /classList\[ready \? 'remove' : 'add'\]\('button-primary'\)/);
+  assert.match(read('styles.css'), /\.button\.is-done/);
 });

@@ -190,14 +190,14 @@ test('coordinates and checksums appear only inside the evidence details, never i
 test('made-up examples are invited right after the missing link, before the disclosures, and stay labelled and closed by default', () => {
   assert.ok(!startView.includes('whatif'), 'not offered on the start screen');
   const card = knowPanel.match(/<article class="card card-data"[\s\S]*?<\/article>/)[0];
-  const invite = '<a class="action action-secondary" href="#whatif">Try made-up examples</a>';
+  const invite = '<a class="action action-secondary" href="#whatif">Compare two made-up records</a>';
   assert.ok(card.includes(invite));
   assert.ok(card.indexOf('class="missing"') < card.indexOf(invite), 'the invitation follows the missing link');
   assert.ok(knowPanel.indexOf(invite) < knowPanel.indexOf('<div class="details">'), 'and comes before every technical disclosure');
   // It sits outside the block that waits for the checksum, so it works when the data cannot load.
   const fileBody = card.match(/<div id="file-body" hidden>[\s\S]*?<\/div>\s*<p class="try-demo">/);
   assert.ok(fileBody, 'the invitation is outside #file-body');
-  assert.match(card, /They never change the real result\./);
+  assert.ok(!/never change the real result/.test(card));
   assert.match(whatifPanel, /Hypothetical examples with made-up data\./);
   assert.match(whatifPanel, /Nothing here changes the real result\./);
   assert.match(whatifPanel, /<fieldset id="example-choices">/);

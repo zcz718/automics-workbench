@@ -208,7 +208,7 @@ function buildDocument() {
     body,
     documentElement: root,
     activeElement: null,
-    getElementById: (id) => byId.get(id) || null,
+    getElementById: (id) => byId.get(id) || body.querySelectorAll(`[id="${id}"]`)[0] || null,
     createElement: (tag) => new Element(tag),
     createElementNS: (_ns, tag) => new Element(tag),
     createTextNode: (text) => new Text(text),
@@ -272,7 +272,7 @@ function liveService(calls) {
       const a = side(p.get('a'));
       const b = side(p.get('b'));
       const out = {
-        ...common, gene: 'EGLN3', probe: '222433_at', a, b, selectedFactor: 'disease state', otherFactors: ['individual'],
+        ...common, gene: p.get('gene'), probe: p.get('probe'), a, b, selectedFactor: 'disease state', otherFactors: ['individual'],
         nMeaning: 'n counts deposited array measurements in a group.', note: 'Descriptive only.',
       };
       if (p.get('design') === 'paired') {
@@ -334,6 +334,11 @@ function type(page, id, value) {
   const input = page.$(id);
   input.value = value;
   input.fire('input');
+}
+
+function submitQuestion(page, question) {
+  type(page, 'question', question);
+  page.$('ask-form').fire('submit');
 }
 
 function chooseMode(page, mode) {
@@ -443,7 +448,7 @@ test('a survival question phrased as a data search is held, and related studies 
     await settle();
     assert.equal(calls.length, 1, 'nothing is fetched before the visitor chooses');
     assert.equal($('needs').hidden, false);
-    assert.match($('needs-title').textContent, /Survival needs patients followed over time\. Comparing gene readings between groups cannot show that\./);
+    assert.match($('needs-title').children[0].textContent, /Survival needs patients followed over time\. Comparing gene readings between groups cannot show that\./);
     assert.match($('needs-offer').textContent, /How does EGFR activity differ between groups in studies of lung cancer\?/);
     $('needs-continue').fire('click');
     await settle();
@@ -452,6 +457,32 @@ test('a survival question phrased as a data search is held, and related studies 
     assert.ok(!/None of them can answer/.test($('studies-answer').textContent));
     assert.match($('studies-answer').textContent, /first 1 of 120/);
     assert.equal($('ctx-question').textContent, 'Are there data showing whether EGFR predicts survival in lung cancer?');
+    assert.deepEqual(page.errors, []);
+  } finally {
+    page.restore();
+  }
+});
+
+test('Search topics for the narrower question moves focus to the studies heading and leaves no measured result', async () => {
+  const calls = [];
+  const page = await loadPage(liveService(calls), 'offer-focus');
+  const { $ } = page;
+  try {
+    type(page, 'question', 'how long can people be healthy without sleeping');
+    $('ask-form').fire('submit');
+    await settle();
+    assert.equal($('needs').hidden, false);
+    assert.match($('needs-offer').textContent, /^Search topics for: .*sleep/);
+    assert.equal($('step-studies-title').focused, 0, 'the guardrail keeps focus until the visitor chooses');
+    assert.equal(calls.length, 1, 'nothing is searched before the click');
+    $('needs-offer').fire('click');
+    assert.equal($('step-studies').hidden, false, 'the list is mounted synchronously, with its loading text');
+    assert.equal($('step-studies-title').focused, 1, 'focus moves at the click, not after the reply');
+    await settle();
+    assert.ok(calls.some((c) => /^\/api\/studies\?q=sleep(\+|%20)deprivation$/.test(c)), calls.join(' '));
+    assert.equal($('step-studies-title').focused, 1, 'the reply does not move focus again');
+    assert.equal($('step-result').hidden, true);
+    assert.equal($('result-body').textContent, '');
     assert.deepEqual(page.errors, []);
   } finally {
     page.restore();
@@ -511,7 +542,9 @@ test('a stopped service is reported as unreachable', async () => {
 
 // ---------- the guided journey: featured question, worked route, view buttons ----------
 
-const FEATURED = 'Does EGLN3 cause kidney cancer or predict survival?';
+const FEATURED = 'Which genes are more active in kidney tumours?';
+const FEATURED_ALTERNATE = 'What sort of genes are more active in kidney tumors?';
+const CAUSE_OR_SURVIVAL = 'Does EGLN3 cause kidney cancer or predict survival?';
 const NARROWER = 'How does EGLN3 activity differ between kidney tumours and nearby normal tissue?';
 const findButton = (root, text) => root.querySelectorAll('[type]').find((b) => b.textContent.includes(text));
 
@@ -524,7 +557,7 @@ test('the first view has the Automics brand, the Check form and three specimen l
   assert.match(ask, /<h1 id="ask-title">Check a biology claim\.<\/h1>/);
   assert.match(html, />Automics</, 'the brand is named on the page');
   assert.match(html, /<title>[^<]*Check a biology claim[^<]*<\/title>/);
-  assert.match(ask, /<button [^>]*data-featured>Does EGLN3 cause kidney cancer or predict survival\?<\/button>/);
+  assert.match(ask, /<button [^>]*data-featured>Which genes are more active in kidney tumours\?<\/button>/);
   assert.match(ask, /href="lung\.html"/);
   assert.match(ask, /data-example="discovery">/);
   // The optional direct kidney route is kept in the page, outside the three specimen links.
@@ -536,7 +569,7 @@ test('the first view has the Automics brand, the Check form and three specimen l
   // The mode help is in #mode-help, and the mode names are exactly Daily and Nerdy.
   const modeHelp = ask.match(/<p[^>]*id="mode-help"[^>]*>([\s\S]*?)<\/p>/)?.[1];
   assert.ok(modeHelp, 'the mode help is in #mode-help');
-  assert.match(modeHelp.replace(/<[^>]+>/g, ''), /Daily is the overview\. Nerdy adds the Grill Me rows, probes, sample IDs and values, the data file and a handoff package\./);
+  assert.match(modeHelp.replace(/<[^>]+>/g, ''), /Daily shows the finding first\. Nerdy opens the technical details/);
   assert.deepEqual([...html.matchAll(/<input[^>]*name="mode"[^>]*>\s*<span>([^<]+)<\/span>/g)].map((m) => m[1]), ['Daily', 'Nerdy']);
   // The Check form comes first, the Grill Me fieldsets after it, and the three specimen links last.
   const form = ask.indexOf('<form id="ask-form"');
@@ -556,44 +589,105 @@ test('the first view has the Automics brand, the Check form and three specimen l
   assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), `the four steps appear in order: ${order}`);
 });
 
-test('clicking the featured question and typing it reach the same guardrail, and nothing is checked yet', async () => {
+test('the featured question opens the same three-gene comparison by button, typed question or link', async () => {
+  const entries = [
+    { name: 'button', submit: (page) => page.doc.querySelectorAll('[data-featured]')[0].fire('click') },
+    { name: 'typed', submit: (page) => submitQuestion(page, FEATURED) },
+    { name: 'alternate', question: FEATURED_ALTERNATE, submit: (page) => submitQuestion(page, FEATURED_ALTERNATE) },
+    { name: 'link', search: '?ask=featured' },
+  ];
+  for (const { name, question = FEATURED, submit, search } of entries) {
+    const calls = [];
+    const page = await loadPage(liveService(calls), 'featured-' + name, { search });
+    const { $ } = page;
+    try {
+      submit?.(page);
+      await settle();
+      assert.deepEqual(page.errors, [], name);
+      assert.equal($('ctx-question').textContent, question, name);
+      assert.equal($('needs').hidden, true, name);
+      assert.equal($('step-result').hidden, false, name);
+      assert.equal($('step-result-title').focused, 1, name);
+      const journey = calls.filter((url) => url !== '/api/studies?q=');
+      assert.deepEqual(journey.map((url) => url.split('?')[0]), [
+        '/api/study', '/api/probes', '/api/compare', '/api/compare', '/api/compare',
+      ], name);
+      assert.equal(journey[0], '/api/study?accession=GDS507', name);
+      const comparisons = journey.slice(2).map((url) => new URLSearchParams(url.split('?')[1]));
+      assert.deepEqual(comparisons.map((p) => [p.get('gene'), p.get('probe')]), [
+        ['EGLN3', '222433_at'], ['ANGPTL4', '223333_s_at'], ['NNMT', '231559_at'],
+      ], name);
+      for (const p of comparisons) {
+        assert.equal(p.get('accession'), 'GDS507', name);
+        assert.equal(p.get('a'), 'GDS507_2', name);
+        assert.equal(p.get('b'), 'GDS507_1', name);
+      }
+      assert.match($('result-body').textContent, /EGLN3, ANGPTL4 and NNMT had higher average readings in tumour samples\./, name);
+      assert.match($('result-body').textContent, /Compared with nearby normal tissue in one study\./, name);
+      const chart = $('result-chart');
+      assert.ok(!chart.open, name);
+      for (const gene of ['EGLN3', 'ANGPTL4', 'NNMT']) assert.ok(chart.textContent.includes(gene), name);
+    } finally {
+      page.restore();
+    }
+  }
+});
+
+test('the featured answer falls back to the main comparison when companion genes add no positive result', async () => {
   const calls = [];
-  const page = await loadPage(liveService(calls), 'featured');
+  const service = liveService(calls);
+  const page = await loadPage(async (url) => {
+    const response = await service(url);
+    if (!url.startsWith('/api/compare?')) return response;
+    const gene = new URLSearchParams(url.split('?')[1]).get('gene');
+    if (gene === 'ANGPTL4') return reply(502, { error: 'GEO did not answer.', code: 'upstream' });
+    if (gene !== 'NNMT') return response;
+    const payload = JSON.parse(await response.text());
+    const { a, b } = payload;
+    const samples = a.samples.map((sample) => ({ ...sample, value: b.mean }));
+    return reply(200, { ...payload, a: { ...a, mean: b.mean, samples }, difference: 0 });
+  }, 'featured-companion-fallback');
+  try {
+    submitQuestion(page, FEATURED);
+    await settle();
+    assert.deepEqual(page.errors, []);
+    assert.equal(page.$('step-result').hidden, false);
+    const result = page.$('result-body').textContent;
+    assert.match(result, /Average EGLN3 readings were higher in the “tumor” group than in the “normal” group\./);
+    assert.doesNotMatch(result, /had higher average readings in tumour samples/);
+    assert.doesNotMatch(result, /GEO did not answer/);
+    assert.equal(calls.filter((url) => url.startsWith('/api/compare?')).length, 3);
+  } finally {
+    page.restore();
+  }
+});
+
+test('typing the cause or survival question shows the scope check before fetching a comparison', async () => {
+  const calls = [];
+  const page = await loadPage(liveService(calls), 'cause-or-survival');
   const { $ } = page;
   try {
-    const buttons = page.doc.querySelectorAll('[data-featured]');
-    assert.equal(buttons.length, 1);
-    buttons[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     assert.deepEqual(page.errors, []);
     assert.deepEqual(calls, ['/api/studies?q='], 'only the service check ran. No search, study or comparison');
     assert.equal($('step-search').hidden, false);
-    assert.equal($('ctx-question').textContent, FEATURED);
+    assert.equal($('ctx-question').textContent, CAUSE_OR_SURVIVAL);
     assert.equal($('needs').hidden, false);
-    assert.equal($('needs-title').textContent, 'Survival needs patients followed over time; cause needs an experiment built to test it. Comparing gene readings between groups can show neither.');
+    assert.equal($('needs-title').children[0].textContent, 'Survival needs patients followed over time; cause needs an experiment built to test it. Comparing gene readings between groups can show neither.');
+    assert.equal($('needs-title').children[1].textContent, 'Gene readings alone can’t predict survival or show cause.');
     assert.match($('needs-list').textContent, /follow-up of patients over time/);
     assert.match($('needs-list').textContent, /experiments built to test it/);
     assert.match(html, /<p id="needs-room">[^<]*Other studies may have collected experimental or patient-outcome data\./);
     assert.equal($('narrow-question').textContent, NARROWER);
     assert.equal($('needs-worked').hidden, false);
-    assert.equal($('needs-worked').textContent, 'Open the worked comparison: EGLN3 in real study GDS507');
+    assert.equal($('needs-worked').children[0].textContent, 'See what the study measured');
+    assert.equal($('needs-worked').children[1].textContent, 'Open the worked comparison: EGLN3 in real study GDS507');
     assert.equal($('needs-offer').hidden, true);
     assert.equal($('needs-continue').hidden, false);
     assert.match(html, /<button type="button" class="button" id="needs-continue">Browse topic matches<\/button>/);
     assert.match($('needs-checked').textContent, /Nothing has been measured or checked yet/);
     assert.equal($('step-result').hidden, true);
-    const clicked = ['needs-title', 'needs-list', 'narrow-question', 'narrow-hint', 'needs-checked', 'ctx-question', 'status'].map((id) => $(id).textContent);
-
-    // Typing the same words reaches the same place.
-    type(page, 'question', '');
-    assert.equal($('step-search').hidden, true);
-    type(page, 'question', FEATURED);
-    $('ask-form').fire('submit');
-    await settle();
-    assert.deepEqual(calls, ['/api/studies?q=']);
-    const typed = ['needs-title', 'needs-list', 'narrow-question', 'narrow-hint', 'needs-checked', 'ctx-question', 'status'].map((id) => $(id).textContent);
-    assert.deepEqual(typed, clicked);
-    assert.equal($('needs-worked').hidden, false);
   } finally {
     page.restore();
   }
@@ -604,7 +698,7 @@ test('the worked route opens the real comparison with the ordered groups and kee
   const page = await loadPage(liveService(calls), 'worked');
   const { $ } = page;
   try {
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     $('needs-worked').fire('click');
     await settle();
@@ -619,7 +713,7 @@ test('the worked route opens the real comparison with the ordered groups and kee
     assert.equal($('result-next').hidden, false);
     assert.match($('groups-note').textContent, /chosen for the worked comparison/);
     const result = $('result-body').textContent;
-    assert.match(result, new RegExp(`You asked: ${FEATURED.replace('?', '\\?')}`));
+    assert.match(result, new RegExp(`You asked: ${CAUSE_OR_SURVIVAL.replace('?', '\\?')}`));
     assert.match(result, new RegExp(`Answered here as: ${NARROWER.replace('?', '\\?')}`));
     assert.match(result, /In this study, samples in the “tumor” group had higher average EGLN3 readings than samples in the “normal” group\./);
     assert.match(result, /tumor: 35 across 2 measurements/);
@@ -650,7 +744,7 @@ test('the view buttons change only the view and keep the result, the question an
   const page = await loadPage(liveService(calls), 'viewbuttons');
   const { $ } = page;
   try {
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     $('needs-worked').fire('click');
     await settle();
@@ -659,9 +753,13 @@ test('the view buttons change only the view and keep the result, the question an
     const status = $('status').textContent;
     const before = calls.length;
     const toNerdy = findButton(body, 'Switch to Nerdy');
-    assert.ok(toNerdy, 'the overview says what the detailed view adds and offers it');
+    assert.ok(toNerdy, 'the methods panel offers the detailed view');
     toNerdy.fire('click');
     assert.equal(page.doc.body.dataset.mode, 'nerdy');
+    assert.equal($('result-chart').open, true);
+    assert.equal($('result-methods').open, true);
+    assert.equal($('step-search').parentElement, $('question-home'));
+    assert.equal($('step-studies').parentElement, $('studies-home'));
     assert.equal(calls.length, before, 'no request');
     assert.equal(body.childNodes, drawn, 'the result is not redrawn');
     assert.equal($('status').textContent, status);
@@ -682,8 +780,10 @@ test('the view buttons change only the view and keep the result, the question an
     assert.ok(text.indexOf('Switch to Daily') < table, 'the way back is above the values');
     findButton(body, 'Switch to Daily').fire('click');
     assert.equal(page.doc.body.dataset.mode, 'daily');
+    assert.equal($('result-chart').open, false);
+    assert.equal($('result-methods').open, false);
     assert.equal(body.childNodes, drawn);
-    assert.equal($('ctx-question').textContent, FEATURED);
+    assert.equal($('ctx-question').textContent, CAUSE_OR_SURVIVAL);
     assert.deepEqual(page.errors, []);
   } finally {
     page.restore();
@@ -695,7 +795,7 @@ test('browse topic matches is a separate search, and says nothing has been check
   const page = await loadPage(liveService(calls), 'browse');
   const { $ } = page;
   try {
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     $('needs-continue').fire('click');
     await settle();
@@ -767,15 +867,15 @@ test('the worked-route result takes focus and the viewport only when it arrives'
   const page = await loadPage(slow.fetch, 'focus-click');
   const { $ } = page;
   try {
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     $('needs-worked').fire('click');
     await settle();
     // The study is open and the comparison is on its way. Starting the request is too soon.
-    assert.equal($('step-result').hidden, false, 'the loading state is visible');
-    assert.match($('result-body').textContent, /Loading the measured values/);
+    assert.equal($('step-result').hidden, false, 'the loading section is mounted');
+    assert.match($('result-body').textContent, /Comparing the two groups/);
     assert.equal($('step-result-title').focused, 0, 'no jump to a result that is not there yet');
-    assert.match($('pending-note').textContent, /Loading the real comparison from public GEO records\. This is not a result yet\./);
+    assert.equal($('pending-note').children[0].textContent, 'Checking the study…');
     assert.equal($('result-next').hidden, true);
     slow.release();
     await settle();
@@ -797,7 +897,7 @@ test('a visitor who changes their mind before the result arrives is not pulled t
   const page = await loadPage(slow.fetch, 'focus-mind');
   const { $ } = page;
   try {
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     $('needs-worked').fire('click');
     await settle();
@@ -818,7 +918,7 @@ test('a failed comparison is shown as a failure at the result, not as a result',
   const page = await loadPage(failing.fetch, 'focus-fail');
   const { $ } = page;
   try {
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     $('needs-worked').fire('click');
     await settle();
@@ -853,12 +953,12 @@ test('arriving from the walkthrough shows loading first and the result when it i
   }
 });
 
-test('the overview leads with the sentence, the dots and one limit, and keeps method in the detailed view', async () => {
+test('Daily leads with the finding and limit, with evidence and search available on demand', async () => {
   const calls = [];
   const page = await loadPage(liveService(calls), 'brief');
   const { $ } = page;
   try {
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     $('needs-worked').fire('click');
     await settle();
@@ -869,6 +969,18 @@ test('the overview leads with the sentence, the dots and one limit, and keeps me
     assert.match(overview, /tumor: 35 across 2 measurements/);
     assert.match(overview, /Vertical scale from/);
     assert.match(overview, /Where these data stop/);
+    assert.ok(overview.indexOf('Where these data stop') < overview.indexOf('Chart and averages'));
+    for (const id of ['result-chart', 'result-methods', 'comparison-controls', 'result-search']) {
+      assert.equal($(id).tagName, 'DETAILS');
+      assert.ok(!$(id).open, `${id} starts closed in Daily`);
+    }
+    const paper = $('result-body').children.find((node) => node.classList.contains('paper-disclosure'));
+    assert.equal(paper.tagName, 'DETAILS');
+    assert.ok(!paper.open);
+    assert.match(paper.textContent, /Read the paper.*Study record/s);
+    assert.match($('result-chart').textContent, /The data file/);
+    assert.equal($('step-search').parentElement, $('result-search'));
+    assert.equal($('step-studies').parentElement, $('result-search'));
     for (const detail of [/average in “tumor” minus average in “normal”/, /The app calculated this/, /not adjusted for/, /What was retrieved/]) {
       assert.ok(!detail.test(overview), `${detail} belongs to the detailed view`);
       assert.match($('result-body').textContent, detail);
@@ -911,25 +1023,16 @@ test('a button that opens a named study or series says so, and only keyword brow
   }
 });
 
-test('tapping the featured question focuses the installed guardrail, as typing it does', async () => {
-  const clicked = await loadPage(liveService([]), 'tap-featured');
+test('the typed cause or survival question and the discovery example both focus the search step', async () => {
+  const typed = await loadPage(liveService([]), 'type-cause-or-survival');
   try {
-    clicked.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    submitQuestion(typed, CAUSE_OR_SURVIVAL);
     await settle();
-    // Focus lands after the guardrail exists, not on the hidden step that the reset left behind.
-    assert.equal(clicked.$('step-search').hidden, false);
-    assert.equal(clicked.$('needs').hidden, false);
-    assert.equal(clicked.$('needs-worked').hidden, false);
-    assert.equal(clicked.$('step-search-title').focused, 1);
-  } finally {
-    clicked.restore();
-  }
-  const typed = await loadPage(liveService([]), 'type-featured');
-  try {
-    type(typed, 'question', FEATURED);
-    typed.$('ask-form').fire('submit');
-    await settle();
-    assert.equal(typed.$('step-search-title').focused, 1, 'the typed path is the reference');
+    // Focus lands after the scope check is available to read.
+    assert.equal(typed.$('step-search').hidden, false);
+    assert.equal(typed.$('needs').hidden, false);
+    assert.equal(typed.$('needs-worked').hidden, false);
+    assert.equal(typed.$('step-search-title').focused, 1);
   } finally {
     typed.restore();
   }
@@ -1102,7 +1205,7 @@ test('Survival and Causation rows hold a plain question before anything is fetch
     assert.deepEqual(page.errors, []);
     assert.deepEqual(calls, ['/api/studies?q='], 'only the service check ran. No search, study or comparison');
     assert.equal($('needs').hidden, false);
-    assert.equal($('needs-title').textContent, 'Survival needs patients followed over time. Comparing gene readings between groups cannot show that.');
+    assert.equal($('needs-title').children[0].textContent, 'Survival needs patients followed over time. Comparing gene readings between groups cannot show that.');
     assert.match($('needs-list').textContent, /You chose \u201CClaim: Survival\u201D\./);
     assert.equal($('needs-worked').hidden, true, 'no worked route fits this question');
     assert.equal($('needs-offer').hidden, false);
@@ -1121,7 +1224,7 @@ test('Survival and Causation rows hold a plain question before anything is fetch
     // A new submit reads the rows once more. Causation now holds the same question for a different reason.
     $('ask-form').fire('submit');
     await settle();
-    assert.equal($('needs-title').textContent, 'Cause needs an experiment built to test it. Comparing gene readings between groups cannot show that.');
+    assert.equal($('needs-title').children[0].textContent, 'Cause needs an experiment built to test it. Comparing gene readings between groups cannot show that.');
     assert.match($('needs-list').textContent, /You chose \u201CClaim: Causation\u201D\./);
     assert.equal(calls.length, 1, 'still nothing fetched');
 
@@ -1222,11 +1325,11 @@ test('the rows never stand in the way of the saved route, the worked kidney comp
     assert.equal(searchRequests(calls).length, 0, 'no topic search, so no organism or context word');
     assert.match($('result-body').textContent, /In this study, samples in the \u201Ctumor\u201D group had higher average EGLN3 readings/);
 
-    // The featured question is held by its own words. Its worked route then opens GDS507 as before.
-    page.doc.querySelectorAll('[data-featured]')[0].fire('click');
+    // The typed cause or survival question still opens the scope check before the worked route.
+    submitQuestion(page, CAUSE_OR_SURVIVAL);
     await settle();
     assert.equal($('needs-worked').hidden, false);
-    assert.equal($('needs-worked').textContent, 'Open the worked comparison: EGLN3 in real study GDS507');
+    assert.equal($('needs-worked').children[0].textContent, 'See what the study measured');
     const before = calls.length;
     $('needs-worked').fire('click');
     await settle();
@@ -1323,6 +1426,9 @@ test('a flagged question with no worked route offers a topic search, and nothing
     await settle();
     assert.deepEqual(page.errors, []);
     assert.match($('needs-after').textContent, /^This page is now answering a narrower question: \u201CHow does EGFR activity differ between groups in studies of lung cancer\?\u201D\. Your own question is kept above\.$/);
+    assert.equal($('step-studies').hidden, false, 'the earlier matches are still available');
+    assert.equal($('step-studies').parentElement, $('result-search'));
+    assert.equal($('result-search').open, false, 'the matches do not precede the finding');
     assert.match($('result-body').textContent, new RegExp(`You asked: ${asked.replace('?', '\\?')}`));
     assert.match($('result-body').textContent, /Answered here as: How does EGFR activity differ between groups in studies of lung cancer\?/);
 
@@ -1331,6 +1437,7 @@ test('a flagged question with no worked route offers a topic search, and nothing
     assert.match($('needs-after').textContent, /^A study is open, but no comparison/);
     assert.equal($('step-result').hidden, true);
     assert.equal($('result-body').textContent, '');
+    assert.equal($('step-studies').parentElement, $('studies-home'));
     assert.ok(!/Showing/.test($('status').textContent));
   } finally {
     slow.release();

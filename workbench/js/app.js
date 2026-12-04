@@ -82,7 +82,7 @@ function countsLine(input, result) {
   if (input === null || input === undefined) return '';
   const c = result.counts;
   const parts = [
-    `Records in this made-up file: ${c.records}.`,
+    `Records in this file: ${c.records}.`,
     `Used: ${c.usable}.`,
     `Left out: ${c.unusable}.`,
   ];
@@ -90,12 +90,22 @@ function countsLine(input, result) {
   return parts.join(' ');
 }
 
+// The decisive comparison for the two side-by-side made-up records. Only these two
+// example IDs get a line; every other example hides it.
+const SAME_COPY_LINE = {
+  'different-copies': 'Same RNA copy? No.',
+  'cap-aware-match': 'Same RNA copy? Yes.',
+};
+
 function showExample(id) {
   const example = EXAMPLES.find((e) => e.id === id);
   const input = buildExample(id);
   const result = evaluateEvidence(input, { hypothetical: true });
   $('ex-placeholder').textContent = '';
   $('ex-title').textContent = result.title;
+  const sameCopy = SAME_COPY_LINE[id] ?? '';
+  $('ex-same-copy').textContent = sameCopy;
+  $('ex-same-copy').hidden = sameCopy === '';
   $('ex-summary').textContent = example.summary;
   $('ex-suitability').textContent = result.suitability;
   $('ex-finding').textContent = result.finding;
