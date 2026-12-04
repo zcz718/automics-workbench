@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open a handoff · Automics Workbench</title>
+  <meta name="description" content="Read a saved Automics handoff from files on your own computer. Nothing is uploaded.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/handoff.js"></script>
+</head>
+<body class="explore handoff-page" data-mode="nerdy" data-handoff-page="import">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-row">
+      <a class="wordmark" href="./">Automics Workbench</a>
+    </div>
+  </header>
+
+  <main id="main" class="wrap wb-layout">
+    <section class="intake" aria-labelledby="open-title">
+      <h1 id="open-title" class="page-title">Open a saved handoff</h1>
+      <p>Reads a handoff you saved from the study explorer. Files are read in this browser only: nothing is uploaded and the service is not called. A handoff is a record of one comparison, not a new finding.</p>
+
+      <div class="import-grid">
+        <div class="import-card">
+          <label for="pick-file" class="field-label">The handoff file</label>
+          <p class="hint" id="pick-file-hint">Choose <code>handoff.json</code> from the <code>04_reports</code> folder. At most 5 MiB.</p>
+          <input id="pick-file" type="file" accept=".json,application/json" aria-describedby="pick-file-hint">
+        </div>
+        <div class="import-card">
+          <label for="pick-folder" class="field-label">Choose the project folder</label>
+          <p class="hint" id="pick-folder-hint">Choose the extracted <code>automics-handoff</code> folder to see each script's text. Only <code>00_inputs/context.json</code>, <code>04_reports/handoff.json</code> and the scripts in <code>01_scripts</code> are read, up to 5 MiB in all.</p>
+          <input id="pick-folder" type="file" webkitdirectory multiple aria-describedby="pick-folder-hint">
+        </div>
+      </div>
+
+      <p id="import-status" class="status-line" role="status" aria-live="polite"></p>
+      <div id="import-problem" role="alert"></div>
+    </section>
+
+    <div id="import-view"></div>
+
+    <section class="step" aria-labelledby="cli-title">
+      <div class="cli">
+        <h2 id="cli-title">Ask Kiro to work from a handoff</h2>
+        <ol class="cli-steps">
+          <li>Unzip the package you downloaded. The folder is called <code>automics-handoff</code>.</li>
+          <li>Open a terminal in the Automics project folder, the one that holds the <code>skills</code> folder.</li>
+          <li>Paste one command. Kiro asks you for the extracted folder, so nothing from this page is typed into the command.</li>
+        </ol>
+        <div class="cli-item">
+          <p class="cli-label" id="cli-nerdy-label">Full method (Nerdy skill)</p>
+          <pre class="cli-command" tabindex="0" role="region" aria-labelledby="cli-nerdy-label"><code id="cli-nerdy">kiro-cli chat "Follow skills/automics-nerdy/SKILL.md. I have extracted a Workbench handoff folder. Ask me for that folder first, then read its 00_inputs/context.json before anything else."</code></pre>
+          <button type="button" class="button" data-copy="cli-nerdy" aria-describedby="cli-nerdy-label">Copy the Nerdy command</button>
+        </div>
+        <div class="cli-item">
+          <p class="cli-label" id="cli-daily-label">Plain-words answer (Daily skill)</p>
+          <pre class="cli-command" tabindex="0" role="region" aria-labelledby="cli-daily-label"><code id="cli-daily">kiro-cli chat "Follow skills/automics-daily/SKILL.md. I have extracted a Workbench handoff folder. Ask me for that folder first, then read its 00_inputs/context.json before anything else."</code></pre>
+          <button type="button" class="button" data-copy="cli-daily" aria-describedby="cli-daily-label">Copy the Daily command</button>
+        </div>
+        <p id="copy-status" class="hint" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <p class="hint"><a href="./">Back to the study explorer</a>. Building a new package needs the local app (<code>python3 workbench/server.py --port 8767</code>).</p>
+  </main>
+
+  <noscript>
+    <p class="wrap noscript">This page needs JavaScript to read the files you choose.</p>
+  </noscript>
+</body>
+</html>
