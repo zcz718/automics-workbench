@@ -723,7 +723,8 @@ test('the Grill Me modal is a native dialog with three radio rows, after the Che
   assert.equal((grill.match(/<input\b/g) || []).length, 10, 'ten native inputs');
   // Modal CSS: labels are at least 44px tall, keyboard focus shows, motion is reduced on request, and option hover applies only where hover exists.
   assert.ok(hasDecl(sheet, '.grill-option', 'min-height', atLeastPx(44)));
-  assert.ok(hasDecl(sheet, '.grill-option input', 'width', atLeastPx(16)));
+  assert.ok(hasDecl(sheet, '.grill-option input', 'min-width', atLeastPx(16)));
+  assert.ok(hasDecl(sheet, '.grill-option input', 'min-height', atLeastPx(16)));
   assert.match(css, /\.grill[^{}]*:focus-visible[^{}]*\{/, 'keyboard focus is visible on the Grill Me controls');
   const motion = css.indexOf('@media (prefers-reduced-motion: reduce)');
   assert.ok(motion >= 0 && css.indexOf('.grill', motion) > motion, 'the Grill Me modal has reduced-motion rules');

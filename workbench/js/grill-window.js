@@ -44,6 +44,7 @@ export function mountGrill({ doc = document, win = window, getState, setAnswer }
   let autoOpened = false;
   let opener = null;
   let timers = [];
+  let scrollLock = null;
 
   const reduced = () => Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
   const nerdyRadio = () => doc.querySelector('input[name="mode"][value="nerdy"]');
@@ -76,6 +77,29 @@ export function mountGrill({ doc = document, win = window, getState, setAnswer }
     const row = rows[index];
     const target = row.querySelector('input[data-grill]:checked') ?? row.querySelector('input[data-grill]');
     target?.focus({ preventScroll: true });
+  }
+
+  // Tab stops inside the dialog: enabled buttons and the checked radio of the visible row, in DOM
+  // order. An element with a hidden ancestor, or with no layout box, is not visible. A radio with
+  // opacity 0 still has a layout box, so it counts.
+  function tabStops() {
+    const visible = (el) => el.getClientRects().length > 0 && !el.closest('[hidden]');
+    return [...dialog.querySelectorAll('button:not(:disabled), input[data-grill]:checked')].filter(visible);
+  }
+
+  // Body scroll is locked while the dialog is open. The previous inline value comes back on close.
+  function lockBody() {
+    if (scrollLock === null) {
+      scrollLock = doc.body.style.overflow;
+      doc.body.style.overflow = 'hidden';
+    }
+  }
+
+  function unlockBody() {
+    if (scrollLock !== null) {
+      doc.body.style.overflow = scrollLock;
+      scrollLock = null;
+    }
   }
 
   function renderCrumbs(grill) {
@@ -138,18 +162,14 @@ export function mountGrill({ doc = document, win = window, getState, setAnswer }
       if (backBtn) backBtn.hidden = true;
       if (crumbsEl) crumbsEl.textContent = '';
       if (readyEl) {
-        const line = doc.createElement('p');
-        line.textContent = 'Scope set for your next check.';
-        const scope = doc.createElement('span');
-        scope.textContent = summaryText(getState().grill);
-        readyEl.replaceChildren(line, scope);
+        readyEl.textContent = `Scope set for your next check. ${summaryText(getState().grill)}.`;
         readyEl.hidden = false;
         readyEl.focus?.({ preventScroll: true });
       }
       later(() => {
         busy = false;
         dismiss({ focusTarget: question });
-      }, reduced() ? 0 : DONE_MS);
+      }, DONE_MS);
     };
     if (reduced()) {
       done();
@@ -198,6 +218,7 @@ export function mountGrill({ doc = document, win = window, getState, setAnswer }
     showStep(startStep);
     if (!reduced()) dialog.dataset.state = 'opening';
     if (!dialog.open) dialog.showModal();
+    lockBody();
     void dialog.offsetWidth;
     dialog.dataset.state = 'open';
     focusActive(startStep);
@@ -228,6 +249,9 @@ export function mountGrill({ doc = document, win = window, getState, setAnswer }
     if (dialog.open && !busy) {
       completed = false;
       goTo(0);
+    } else if (!dialog.open) {
+      // Reset is hidden once the answers are cleared, so focus moves to Guide me.
+      openBtn.focus({ preventScroll: true });
     }
   }
 
@@ -242,6 +266,20 @@ export function mountGrill({ doc = document, win = window, getState, setAnswer }
     if (e.key === 'Enter' && e.target.matches?.('input[data-grill]')) {
       e.preventDefault();
       pick(e.target);
+      return;
+    }
+    if (e.key === 'Tab') {
+      // Native Tab would hand focus to the browser after the last control. Redirect only at the ends.
+      const stops = tabStops();
+      const at = stops.indexOf(e.target);
+      let next = null;
+      if (at === -1) next = e.shiftKey ? stops.at(-1) : stops[0];
+      else if (e.shiftKey && at === 0) next = stops.at(-1);
+      else if (!e.shiftKey && at === stops.length - 1) next = stops[0];
+      if (next) {
+        e.preventDefault();
+        next.focus({ preventScroll: true });
+      }
       return;
     }
     if (/^[1-4]$/.test(e.key)) {
@@ -264,6 +302,7 @@ export function mountGrill({ doc = document, win = window, getState, setAnswer }
   // Closed by any other route: drop the timers so no late callback runs.
   dialog.addEventListener('close', () => {
     cancelTimers();
+    unlockBody();
     busy = false;
     dialog.dataset.state = 'closed';
   });
