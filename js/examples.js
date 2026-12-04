@@ -53,7 +53,7 @@ export const EXAMPLES = Object.freeze([
   {
     id: 'ineligible',
     label: 'A file that uses a different genome map',
-    summary: 'The made-up file uses a different genome map (hg38), so its positions cannot be compared with this repeat.',
+    summary: 'The file uses a different genome map (hg38), so its positions cannot be compared with this repeat.',
     build: () => ({
       name: `${NOTE}-hg38.json`,
       records: [linked(`${NOTE}-copy-1`, { build: 'hg38' })],
@@ -62,7 +62,7 @@ export const EXAMPLES = Object.freeze([
   {
     id: 'zero-matches',
     label: 'A usable file with no matches',
-    summary: 'The made-up file is usable, but its only start lies just outside this repeat.',
+    summary: 'The file is usable, but its only start lies just outside this repeat.',
     build: () => ({
       name: `${NOTE}-no-match.json`,
       records: [linked(`${NOTE}-copy-1`, { start: { pos: 105384994 } })],
@@ -72,7 +72,7 @@ export const EXAMPLES = Object.freeze([
     id: 'splice-only',
     label: 'Two pieces joined',
     summary:
-      'The made-up file joins a piece of RNA from the region containing this repeat to a piece from LIN28B. That shows the two pieces sit together. It does not show where the copy began.',
+      'The file joins a piece of RNA from the region containing this repeat to a piece from LIN28B. That shows the two pieces sit together. It does not show where the copy began.',
     build: () => ({
       name: `${NOTE}-splice.json`,
       records: [
@@ -96,7 +96,7 @@ export const EXAMPLES = Object.freeze([
     id: 'different-copies',
     label: 'Readings from different RNA copies',
     summary:
-      'In the made-up file, the start reading and the LIN28B reading are labelled as coming from different RNA copies, so they may not belong together.',
+      'In the file, the start reading and the LIN28B reading are labelled as coming from different RNA copies, so they may not belong together.',
     build: () => ({
       name: `${NOTE}-mixed.json`,
       records: [linked(`${NOTE}-copy-1`, { gene: { copyId: `${NOTE}-copy-2` } })],
@@ -106,7 +106,7 @@ export const EXAMPLES = Object.freeze([
     id: 'cap-aware-match',
     label: 'Both readings from one RNA copy',
     summary:
-      'In the made-up file, one record holds a capped start inside this repeat and a LIN28B reading. Both are labelled as the same RNA copy, come from the same kind of experiment, and run the way LIN28B is expected to.',
+      'In the file, one record holds a capped start inside this repeat and a LIN28B reading. Both are labelled as the same RNA copy, come from the same kind of experiment, and run the way LIN28B is expected to.',
     build: () => ({
       name: `${NOTE}-match.json`,
       records: [linked(`${NOTE}-copy-1`)],
@@ -116,7 +116,7 @@ export const EXAMPLES = Object.freeze([
     id: 'mixed-file',
     label: 'A file with one unusable record and one match',
     summary:
-      'The made-up file has two records. The first does not say which cells it came from, so it cannot be used. The second is the same kind of match as the example above. The result counts both.',
+      'The file has two records. The first does not say which cells it came from, so it cannot be used. The second is the same kind of match as the example above. The result counts both.',
     build: () => {
       const unusable = linked(`${NOTE}-copy-9`);
       delete unusable.cellLine;

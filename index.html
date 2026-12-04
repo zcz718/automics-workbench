@@ -22,7 +22,7 @@
           <label class="mode-option"><input type="radio" name="mode" value="nerdy"> <span>Nerdy</span></label>
         </span>
       </fieldset>
-      <p class="mode-key visually-hidden" id="mode-key"><strong>Daily</strong> overview. <strong>Nerdy</strong> values and sources.</p>
+      <p class="mode-key visually-hidden" id="mode-key"><strong>Daily</strong> finding first. <strong>Nerdy</strong> technical details open.</p>
     </div>
   </header>
 
@@ -33,16 +33,17 @@
       <h2 id="service-note-title">This page needs the local app</h2>
       <p id="service-note-reason">Searching published studies needs the small local service that comes with this page.</p>
       <ol>
-        <li>Clone <a href="https://github.com/zcz718/automics-workbench">the Workbench repository</a> and open a terminal in its root folder.</li>
-        <li>Run <code>python3 workbench/server.py --port 8767</code> with Python 3.11 or newer.</li>
+        <li>Open a terminal in the project folder.</li>
+        <li>Run <code>python3 workbench/server.py --port 8767</code>. It needs only Python 3, with nothing to install.</li>
         <li>Open <a href="http://127.0.0.1:8767/">http://127.0.0.1:8767/</a>.</li>
       </ol>
-      <p>Try <a href="lung.html">the interactive lung cancer walkthrough</a> or open a saved project in the <a href="handoff.html">handoff viewer</a>.</p>
+      <p>Without it you can still follow <a href="lung.html">a saved walkthrough of one lung cancer study</a>, which uses data saved with this page.</p>
     </section>
 
     <!-- Ask -->
     <section class="ask" aria-labelledby="ask-title">
       <h1 id="ask-title">Check a biology claim.</h1>
+      <p class="home-note home-lede">Check finds a published study and shows what it measured.</p>
 
       <div id="search-home">
         <form id="ask-form" class="composer" novalidate>
@@ -116,11 +117,13 @@
 
       <section class="examples" aria-label="Example questions">
         <ul class="example-list">
-          <li><button type="button" class="link-button" data-featured>Does EGLN3 cause kidney cancer or predict survival?</button></li>
-          <li><a class="link-button" href="lung.html">A saved lung cancer study (works offline)</a></li>
+          <li><button type="button" class="link-button" data-featured>Which genes are more active in kidney tumours?</button></li>
+          <li><a class="link-button" href="lung.html">Saved example: what a lung cancer study’s data show</a></li>
           <li><button type="button" class="link-button" data-example="discovery">Has exercise been studied in human muscle?</button></li>
         </ul>
       </section>
+
+      <p class="home-note home-cue">Daily gives you the finding first. You can open the evidence whenever you want.</p>
 
       <details class="preview stage-intro">
         <summary id="preview-title">About this check</summary>
@@ -134,7 +137,7 @@
         <p><button type="button" class="link-button" data-example="kidney">Open the EGLN3 kidney comparison in study GDS507</button></p>
       </details>
 
-      <p class="mode-help" id="mode-help"><strong>View.</strong> Daily is the overview. Nerdy adds the Grill Me rows, probes, sample IDs and values, the data file and a handoff package.</p>
+      <p class="mode-help" id="mode-help"><strong>View.</strong> Daily shows the finding first. Nerdy opens the technical details and adds the Grill Me questions and a handoff package.</p>
     </section>
 
     <!-- One status line for every request. Mounted from load, only its text changes. -->
@@ -151,11 +154,12 @@
     </nav>
 
     <!-- What is being assessed -->
+    <div id="question-home">
     <section class="step" id="step-search" aria-labelledby="step-search-title" hidden>
       <p class="step-kicker">1 Question</p>
       <h2 id="step-search-title" tabindex="-1">What we are looking for</h2>
       <dl class="context">
-        <dt>Your question</dt>
+        <dt>You asked</dt>
         <dd id="ctx-question"></dd>
       </dl>
       <p id="pending-note" class="pending-note"></p>
@@ -173,7 +177,7 @@
         </div>
         <p id="needs-checked" class="needs-checked"></p>
         <details class="needs-more" id="needs-more">
-          <summary>Why, and what each button does</summary>
+          <summary><span class="daily-only">Why?</span><span class="nerdy-only">Why, and what each button does</span></summary>
           <ul id="needs-list"></ul>
           <p id="needs-room">A comparison of gene readings between groups shows how active a gene is in those samples. Other studies may have collected experimental or patient-outcome data. This page does not compare those.</p>
           <p class="hint" id="narrow-hint"></p>
@@ -201,6 +205,7 @@
       </form>
       </details>
     </section>
+    </div>
 
     <div id="study-home">
     <!-- The chosen study -->
@@ -249,22 +254,27 @@
     </div>
 
     <!-- Studies -->
+    <div id="studies-home">
     <section class="step" id="step-studies" aria-labelledby="step-studies-title" hidden>
       <h2 id="step-studies-title" tabindex="-1">Has this been studied?</h2>
       <div id="studies-answer"></div>
       <ol id="study-list" class="study-list"></ol>
     </section>
+    </div>
 
     <!-- The comparison -->
     <section class="step" id="step-result" aria-labelledby="step-result-title" hidden>
       <p class="step-kicker">3 Actual Sample Data</p>
       <h2 id="step-result-title" tabindex="-1">What the data show</h2>
       <div id="result-body"></div>
+      <details id="result-search" class="result-disclosure" hidden>
+        <summary>Search and other studies</summary>
+      </details>
       <div id="result-next" class="next-steps" hidden>
         <h3>What next</h3>
         <ul class="next-list">
-          <li>Practise the same reading on a published claim. <a href="lung.html">See what a paper reported and what its data can show</a>. It is a saved lung cancer study that works without the service.</li>
-          <li>Check a different claim. <button type="button" class="link-button" id="ask-again">Go to the question box</button></li>
+          <li><a href="lung.html">Read a saved lung cancer study</a></li>
+          <li><button type="button" class="link-button" id="ask-again">Check a different claim</button></li>
         </ul>
       </div>
     </section>
@@ -274,7 +284,7 @@
     <p id="package-status" class="status-line nerdy-only" role="status" aria-live="polite"></p>
     <section class="step nerdy-only" id="step-package" aria-labelledby="step-package-title" hidden>
       <h2 id="step-package-title" tabindex="-1">Hand this comparison to a coding agent</h2>
-      <p>The page ran no model. A package is a record of this one comparison, not a new finding. The local service builds it with the frozen Automics 0.4.0 engine, and the engine's check covers the package, not the biology.</p>
+      <p>The page ran no model. A package is a record of this one comparison, not a new finding.</p>
       <div class="button-row">
         <button type="button" class="button button-primary" id="package-build" disabled>Build the checked Automics package</button>
       </div>

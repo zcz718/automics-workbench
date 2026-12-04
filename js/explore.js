@@ -1,6 +1,6 @@
 // The study explorer: the main page. It only draws state from controller.js.
 // Daily and Nerdy are both drawn from the same state. The switch toggles a body attribute
-// and CSS shows the matching parts, so changing mode never redraws, refetches or resets anything.
+// and CSS shows the matching parts, so changing mode never redraws or refetches anything.
 //
 // Every section draws all of its states, including the idle one before anything is chosen.
 // A section never reads data that only exists once its request has finished.
@@ -13,7 +13,7 @@ import {
 } from './present.js';
 import { installLegacyBridge } from './legacy-bridge.js';
 import { mountGrill } from './grill-window.js';
-import { alternativeRouteFor, legacyRedirect, workedRouteFor } from './query.js';
+import { alternativeRouteFor, isFeaturedQuestion, legacyRedirect, workedRouteFor } from './query.js';
 
 
 const $ = (id) => document.getElementById(id);
@@ -69,21 +69,30 @@ function code(text) {
 
 const plural = (n, one, many = `${one}s`) => (n === 1 ? one : many);
 
+// Ends a short reason with a full stop, unless it already ends with punctuation.
+const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 // ---------- errors ----------
 
 function errorBox(error, what, retryKind) {
   const info = describeError(error, what);
   const box = el('div', { class: 'problem', attrs: { role: 'group', 'aria-label': info.title } }, [
     el('p', { class: 'problem-title', text: info.title }),
-    el('p', { text: info.body }),
-    el('p', { class: 'problem-note', text: info.note }),
-    nerdy(el('p', { class: 'tech', text: `Error kind: ${info.kind}${info.code ? `. Code: ${info.code}` : ''}${info.status ? `. HTTP status: ${info.status}` : ''}.` })),
+    nerdy([
+      el('p', { text: info.body }),
+      el('p', { class: 'problem-note', text: info.note }),
+      el('p', { class: 'tech', text: `Error kind: ${info.kind}${info.code ? `. Code: ${info.code}` : ''}${info.status ? `. HTTP status: ${info.status}` : ''}.` }),
+    ]),
   ]);
   if (retryKind && info.kind !== 'no-service') {
     const button = el('button', { class: 'button', text: 'Try again', attrs: { type: 'button' } });
     button.addEventListener('click', () => controller.retry(retryKind));
     box.append(button);
   }
+  box.append(daily(el('details', { class: 'result-disclosure' }, [
+    el('summary', { text: 'Details' }),
+    el('p', { text: info.body }),
+  ])));
   return box;
 }
 
@@ -142,6 +151,11 @@ function paperContext(data, kind) {
   return section;
 }
 
+// The paper context is closed by default in both views. Its content stays in the DOM.
+function paperDisclosure(data, kind, label = 'Paper context', extra = []) {
+  return el('details', { class: 'paper-disclosure' }, [el('summary', { text: label }), ...extra, paperContext(data, kind)]);
+}
+
 // ---------- sections ----------
 
 // Each section is redrawn only when the objects it depends on change. Unchanged sections
@@ -177,7 +191,18 @@ function renderNeeds(state) {
     return i === 0 ? s : s[0].toLowerCase() + s.slice(1);
   });
   const verdict = needs.length === 1 ? 'cannot show that' : needs.length === 2 ? 'can show neither' : 'can show none of these';
-  $('needs-title').textContent = `${shorts.join('; ')}. Comparing gene readings between groups ${verdict}.`;
+  // Nerdy keeps the full reason. Daily shows one case-specific limit, in the same heading.
+  const fullReason = `${shorts.join('; ')}. Comparing gene readings between groups ${verdict}.`;
+  const LIMIT_VERBS = { survival: 'predict survival', causality: 'show cause' };
+  const verbs = needs.map((n) => LIMIT_VERBS[n.kind]);
+  const dailyLimit = verbs.every(Boolean)
+    ? `Gene readings alone can’t ${verbs.join(' or ')}.`
+    : needs.length === 1 ? sentence(needs[0].short || needs[0].label) : 'This question needs more than gene readings.';
+  $('needs-title').replaceChildren(
+    nerdy(document.createTextNode(fullReason), 'span'),
+    document.createTextNode(' '),
+    daily(document.createTextNode(dailyLimit), 'span'),
+  );
   $('needs-list').replaceChildren(...needs.map((n) => el('li', { text: n.source === 'choice' ? `You chose \u201CClaim: ${n.label === 'cause' ? 'Causation' : 'Survival'}\u201D. ${n.message}` : n.message })));
   const offer = state.interpretation.offer;
   // A known worked route gives a direct way in to one real comparison. Otherwise the narrower
@@ -187,9 +212,11 @@ function renderNeeds(state) {
   const different = Boolean(route && named && named !== route.accession);
   const worked = $('needs-worked');
   worked.hidden = !route || !hold;
-  worked.textContent = route
-    ? `${different ? 'Open a different study instead' : 'Open the worked comparison'}: ${route.gene} in real study ${route.accession}`
-    : '';
+  worked.replaceChildren(...(route ? [
+    daily(document.createTextNode(different ? 'See what a different study measured' : 'See what the study measured'), 'span'),
+    document.createTextNode(' '),
+    nerdy(document.createTextNode(`${different ? 'Open a different study instead' : 'Open the worked comparison'}: ${route.gene} in real study ${route.accession}`), 'span'),
+  ] : []));
   const offerButton = $('needs-offer');
   offerButton.hidden = !offer || !hold || Boolean(route);
   // This button starts a topic search. It does not answer the narrower question.
@@ -211,9 +238,13 @@ function renderNeeds(state) {
     : state.interpretation.series && !state.interpretation.accession
       ? `Search for datasets from the named series ${named}`
       : `Open the named study ${named}`;
-  $('needs-checked').textContent = hold
-    ? `Nothing has been measured or checked yet. ${named ? 'The last button opens the source you named.' : 'Browse topic matches only searches topic words.'}`
-    : '';
+  const checkedBox = $('needs-checked');
+  if (hold) {
+    const extra = named ? 'The last button opens the source you named.' : 'Browse topic matches only searches topic words.';
+    checkedBox.replaceChildren(document.createTextNode('Nothing has been measured or checked yet.'), nerdy(document.createTextNode(` ${extra}`), 'span'));
+  } else {
+    checkedBox.replaceChildren();
+  }
   const after = $('needs-after');
   after.hidden = hold;
   if (hold) {
@@ -306,7 +337,10 @@ function renderStudies(state) {
     return;
   }
   if (search.status === 'loading') {
-    answer.replaceChildren(el('p', { class: 'muted', text: `Searching published datasets for \u201C${search.query}\u201D\u2026 A search is not an answer.` }));
+    answer.replaceChildren(
+      daily(el('p', { class: 'muted', text: 'Looking for studies…' })),
+      nerdy(el('p', { class: 'muted', text: `Searching published datasets for \u201C${search.query}\u201D\u2026 A search is not an answer.` })),
+    );
     return;
   }
   if (search.status === 'error') {
@@ -319,24 +353,49 @@ function renderStudies(state) {
   const hiddenBySeries = search.studies.length - shown.length;
   const n = shown.length;
   const parts = [];
-  if (series) {
-    parts.push(el('p', { class: 'muted', text: `${series} is a series ID. This page opens curated datasets (GDS IDs), so it searched for datasets made from that series.` }));
-  }
   const omittedTotal = info ? Object.values(info.omitted).reduce((x, y) => x + y, 0) : 0;
   const fetched = search.studies.length + search.skipped + omittedTotal;
   const truncated = Boolean(info && (info.refine || (info.total !== null && info.total > fetched)));
+  // Catalogue omissions and skipped records. They sit in "About this list" when there is a list.
+  const scopeNotes = [];
+  if (series) {
+    scopeNotes.push(el('p', { class: 'muted', text: `${series} is a series ID. This page opens curated datasets (GDS IDs), so it searched for datasets made from that series.` }));
+  }
+  if (hiddenBySeries > 0) {
+    scopeNotes.push(el('p', { class: 'muted', text: `${hiddenBySeries} other result${hiddenBySeries === 1 ? '' : 's'} did not list ${series} as ${hiddenBySeries === 1 ? 'its' : 'their'} series and ${hiddenBySeries === 1 ? 'is' : 'are'} not shown.` }));
+  }
+  if (omittedTotal > 0) {
+    const why = Object.entries(info.omitted).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${OMIT_WORDS[k] || k}`).join(', ');
+    scopeNotes.push(el('p', { class: 'muted', text: `${omittedTotal} more match${omittedTotal === 1 ? ' was' : 'es were'} left out: ${why}.` }));
+  }
+  if (search.skipped) {
+    scopeNotes.push(el('p', { class: 'muted', text: `${search.skipped} result${search.skipped === 1 ? ' was' : 's were'} left out because the record could not be read.` }));
+  }
+  const title = $('step-studies-title');
   if (n === 0) {
-    $('step-studies-title').textContent = series ? `No curated dataset from ${series} found` : 'No published dataset found';
-    parts.push(el('p', { class: 'answer-line', text: series
+    title.replaceChildren(
+      daily(document.createTextNode(series ? `No matching studies for ${series}` : 'No matching studies found'), 'span'),
+      nerdy(document.createTextNode(series ? `No curated dataset from ${series} found` : 'No published dataset found'), 'span'),
+    );
+    parts.push(el('p', { class: 'answer-line nerdy-only', text: series
       ? `No curated dataset built from ${series} came back.`
       : 'No published dataset came back for these search words.' }));
-    parts.push(el('p', { text: series
-      ? 'That does not mean the series has no data. GEO may hold it only as a series, which this page cannot open.'
-      : 'That does not mean the topic has not been studied. Try fewer or broader words, or enter a study ID.' }));
+    parts.push(
+      daily(el('p', { text: series ? 'Try a study ID or search by topic.' : 'Try fewer or broader search words.' })),
+      nerdy(el('p', { text: series
+        ? 'That does not mean the series has no data. GEO may hold it only as a series, which this page cannot open.'
+        : 'That does not mean the topic has not been studied. Try fewer or broader words, or enter a study ID.' })),
+    );
   } else {
-    $('step-studies-title').textContent = series
+    const total = !series && truncated ? info.total : null;
+    const count = total === null ? n : `${n} of ${total}`;
+    const technicalTitle = series
       ? `${n} curated ${plural(n, 'dataset', 'datasets')} from ${series} found`
-      : `${truncated && info.total !== null ? `${n} of ${info.total}` : n} published ${plural(n, 'dataset', 'datasets')} found`;
+      : `${count} published ${plural(total ?? n, 'dataset', 'datasets')} found`;
+    title.replaceChildren(
+      daily(document.createTextNode(`${count} matching ${plural(total ?? n, 'study', 'studies')}`), 'span'),
+      nerdy(document.createTextNode(technicalTitle), 'span'),
+    );
     let lead;
     if (truncated && !series && info.total !== null) lead = `Yes. Here are the first ${n} of ${info.total} matching datasets.`;
     else if (n === 1) lead = 'Yes. One published dataset matches your search words.';
@@ -344,11 +403,15 @@ function renderStudies(state) {
     if (series) lead = n === 1 ? `One curated dataset was built from ${series}.` : `${n} curated datasets were built from ${series}.`;
     // "Yes" answers "has this been studied". It must not read as yes to survival or cause.
     if ((state.interpretation?.needs || []).length) lead = lead.replace(/^Yes\. /, 'Related datasets only. ');
-    parts.push(el('p', { class: 'answer-line', text: lead }));
-    parts.push(el('p', { class: 'problem soft topic-only', text: 'Topic matches only. No measurement has been checked yet. A suitable study, gene and groups still have to be chosen and checked before this says anything about a result.' }));
+    // The count-repeating lead is for the Nerdy view. The headline above it carries the count.
+    parts.push(el('p', { class: 'answer-line nerdy-only', text: lead }));
+    parts.push(el('p', { class: 'problem soft topic-only' }, [
+      daily(document.createTextNode('Pick a study to see what it measured.'), 'span'),
+      nerdy(document.createTextNode('Topic matches only. No measurement has been checked yet. A suitable study, gene and groups still have to be chosen and checked before this says anything about a result.'), 'span'),
+    ]));
     parts.push(el('details', { class: 'list-scope' }, [el('summary', { text: 'About this list' }), el('p', { text: truncated
       ? 'This is only the start of the list, and it covers one public catalogue, not every paper on the topic. Add words such as an organism, tissue or condition to narrow it. Matching words is not the same as answering your question.'
-      : 'This lists one public catalogue of datasets, not every paper on the topic. Matching words is not the same as answering your question, so check each title. Choose one to see its paper, its data and what it measured.' }) ]));
+      : 'This lists one public catalogue of datasets, not every paper on the topic. Matching words is not the same as answering your question, so check each title. Choose one to see its paper, its data and what it measured.' }), ...scopeNotes]));
   }
   const needs = state.interpretation?.needs || [];
   const sc = state.searchContext;
@@ -359,17 +422,14 @@ function renderStudies(state) {
     parts.push(el('p', { class: 'muted', text: bits.join(' ') }));
   }
   if (needs.length) {
-    parts.push(el('p', { class: 'problem soft', text: `These studies match your topic words. The keyword search has not checked whether any of them can answer the part of your question about ${needs.map((x) => x.label).join(' and ')}. Open a study to see what it measured.` }));
+    parts.push(el('p', { class: 'problem soft nerdy-only', text: `These studies match your topic words. The keyword search has not checked whether any of them can answer the part of your question about ${needs.map((x) => x.label).join(' and ')}. Open a study to see what it measured.` }));
   }
-  if (hiddenBySeries > 0) {
-    parts.push(el('p', { class: 'muted', text: `${hiddenBySeries} other result${hiddenBySeries === 1 ? '' : 's'} did not list ${series} as ${hiddenBySeries === 1 ? 'its' : 'their'} series and ${hiddenBySeries === 1 ? 'is' : 'are'} not shown.` }));
-  }
-  if (omittedTotal > 0) {
-    const why = Object.entries(info.omitted).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${OMIT_WORDS[k] || k}`).join(', ');
-    parts.push(el('p', { class: 'muted', text: `${omittedTotal} more match${omittedTotal === 1 ? ' was' : 'es were'} left out: ${why}.` }));
-  }
-  if (search.skipped) {
-    parts.push(el('p', { class: 'muted', text: `${search.skipped} result${search.skipped === 1 ? ' was' : 's were'} left out because the record could not be read.` }));
+  if (n === 0) {
+    parts.push(el('details', { class: 'list-scope' }, [
+      el('summary', { text: 'About this search' }),
+      el('p', { text: series ? 'GEO may list the original series without a dataset Workbench can open.' : 'This search covers one public catalogue of studies.' }),
+      ...scopeNotes,
+    ]));
   }
   if (info) {
     parts.push(nerdy(el('p', { class: 'tech', text: `Catalogue matches: ${info.total ?? 'not given'}. Returned after checks: ${info.returned ?? 'not given'}.${info.message ? ` Service message: ${info.message}` : ''}` })));
@@ -408,19 +468,27 @@ function renderStudy(state) {
   title.textContent = d.title;
   const parts = [];
   const meta = [d.organism, d.sampleCount !== null ? `${d.sampleCount} samples` : ''].filter(Boolean).join(', ');
-  if (meta) parts.push(el('p', { class: 'study-meta', text: meta }));
+  if (meta) parts.push(nerdy(el('p', { class: 'study-meta', text: meta })));
   const links = el('ul', { class: 'source-links' });
   for (const [href, label] of [[d.paperUrl, 'Read the paper'], [d.studyUrl, 'Study record on GEO'], [d.dataUrl, 'The data file']]) {
     const a = sourceLink(href, label);
     if (a) links.append(el('li', {}, a));
   }
-  if (links.childElementCount) parts.push(links);
-  parts.push(paperContext(d, 'study'));
-  if (d.summary) parts.push(nerdy(el('p', { class: 'study-summary', text: d.summary })));
   if (!canCompare) {
-    parts.push(el('p', { class: 'answer-line', text: 'This study\u2019s record lists no two groups that can be compared side by side, so this page cannot compare values here.' }));
-    parts.push(el('p', { text: 'That is a limit of the record, not a finding. Try another study.' }));
+    parts.push(
+      daily(el('p', { class: 'answer-line', text: 'Choose another study to compare two groups.' })),
+      nerdy([
+        el('p', { class: 'answer-line', text: 'This study\u2019s record lists no two groups that can be compared side by side, so this page cannot compare values here.' }),
+        el('p', { text: 'That is a limit of the record, not a finding. Try another study.' }),
+      ]),
+    );
   }
+  parts.push(paperDisclosure(d, 'study', 'Paper and study', [
+    meta ? daily(el('p', { class: 'study-meta', text: meta })) : null,
+    links.childElementCount ? links : null,
+    !canCompare ? daily(el('p', { text: 'This record has no two groups we can compare.' })) : null,
+  ]));
+  if (d.summary) parts.push(nerdy(el('p', { class: 'study-summary', text: d.summary })));
   const groupRows = d.groups.map((g) => el('tr', {}, [
     el('td', { text: g.factor }), el('td', { text: g.label }), el('td', {}, code(g.id)), el('td', { class: 'num-col', text: String(g.n) }),
     el('td', { text: (g.overlaps || []).length ? g.overlaps.join(', ') : 'none' }),
@@ -470,7 +538,8 @@ function renderProbes(state) {
   if (n === 0) {
     area.replaceChildren(el('div', { class: 'problem soft' }, [
       el('p', { class: 'problem-title', text: `This study has no measurement labelled ${probes.gene}.` }),
-      el('p', { text: 'That does not mean the gene is inactive. The study\u2019s equipment may not measure it, or may name it differently. Check the spelling, or try another gene or study.' }),
+      daily(el('p', { text: 'Try another gene or study.' })),
+      nerdy(el('p', { text: 'That does not mean the gene is inactive. The study\u2019s equipment may not measure it, or may name it differently. Check the spelling, or try another gene or study.' })),
       nerdy(el('p', { class: 'tech', text: `Exact, case-insensitive match on the gene symbol in the platform annotation of ${accession}. No probes returned.` })),
     ]));
     return;
@@ -478,15 +547,18 @@ function renderProbes(state) {
   const parts = [];
   if (n === 1) {
     const p = probes.list[0];
-    parts.push(el('p', { class: 'probe-line' }, [
+    parts.push(el('p', { class: 'probe-line nerdy-only' }, [
       document.createTextNode(`This study measures ${probes.gene} with one probe, `),
       code(p.id),
       document.createTextNode('. A probe is one measurement of the gene.'),
     ]));
   } else {
     const fieldset = el('fieldset', { class: 'probe-choice' });
-    fieldset.append(el('legend', { text: `${probes.gene} is measured by ${n} probes in this study. Choose one.` }));
-    fieldset.append(el('p', { class: 'hint', text: 'Each probe is a separate measurement of the gene. They can disagree.' }));
+    fieldset.append(el('legend', {}, [
+      daily(document.createTextNode(`Choose a reading for ${probes.gene}.`), 'span'),
+      nerdy(document.createTextNode(`${probes.gene} is measured by ${n} probes in this study. Choose one.`), 'span'),
+    ]));
+    fieldset.append(el('p', { class: 'hint nerdy-only', text: 'Each probe is a separate measurement of the gene. They can disagree.' }));
     probes.list.forEach((p, i) => {
       const input = el('input', { attrs: { type: 'radio', name: 'probe', value: p.id, id: `probe-${i}` } });
       input.checked = p.id === state.probe;
@@ -628,6 +700,50 @@ function groupFact(label, g) {
   return [label, `${g.label}, group ID ${g.id}. n = ${g.n} ${plural(g.n, 'measurement')}, average ${g.mean}.${omitted}`];
 }
 
+function exampleAverages(rows, count) {
+  const table = el('table', {}, [
+    el('caption', { text: 'Average readings from the study for each gene checked' }),
+    el('thead', {}, el('tr', {}, ['Gene', 'Tumour', 'Nearby normal', 'Probe'].map((text) => el('th', { text, attrs: { scope: 'col' } })))),
+    el('tbody', {}, rows.map((row) => el('tr', {}, [
+      el('th', { text: row.gene, attrs: { scope: 'row' } }),
+      el('td', { class: 'num-col', text: formatValue(row.a.mean) }),
+      el('td', { class: 'num-col', text: formatValue(row.b.mean) }),
+      el('td', {}, code(row.probe)),
+    ]))),
+  ]);
+  return el('div', {}, [
+    rows.length < count ? el('p', { text: `${rows.length} of ${count} gene comparisons loaded.` }) : null,
+    el('div', { class: 'table-scroll', attrs: { role: 'region', tabindex: '0', 'aria-label': 'Gene averages' } }, table),
+  ]);
+}
+
+// Nerdy shows the chart, methods and controls inline. Remember visitors' custom disclosure
+// states during unrelated renders, and keep a focused control available.
+function syncResultDisclosures(mode) {
+  for (const id of ['comparison-controls', 'result-chart', 'result-methods']) {
+    const box = $(id);
+    if (!box || box.dataset.mode === mode) continue;
+    const nextFocus = focusAfter ? $(focusAfter) : document.activeElement;
+    box.open = mode === 'nerdy' || box.contains(nextFocus);
+    box.dataset.mode = mode;
+  }
+}
+
+// After a comparison, Daily can still edit the search or pick a different study.
+function placeResultSearch(dailyResult) {
+  const box = $('result-search');
+  box.hidden = !dailyResult;
+  for (const [id, homeId] of [['step-search', 'question-home'], ['step-studies', 'studies-home']]) {
+    const section = $(id);
+    const target = dailyResult ? box : $(homeId);
+    if (section.parentElement !== target) {
+      if (dailyResult && section.contains(document.activeElement)) box.open = true;
+      moveKeepingFocus(section, () => target.append(section));
+    }
+  }
+  if (!dailyResult) box.open = false;
+}
+
 function renderResult(state) {
   const { compare } = state;
   $('step-result').hidden = compare.status === 'idle';
@@ -642,7 +758,7 @@ function renderResult(state) {
     return;
   }
   if (compare.status === 'loading') {
-    body.replaceChildren(el('p', { class: 'muted', text: 'Loading the measured values for these two groups\u2026' }));
+    body.replaceChildren(el('p', { class: 'muted', text: 'Comparing the two groups…' }));
     return;
   }
   if (compare.status === 'error') {
@@ -656,70 +772,96 @@ function renderResult(state) {
   }
   const data = compare.data;
   const words = describeComparison(data);
+  const examples = compare.examples ? [data, ...compare.examples.filter(Boolean)] : [];
+  const exampleGenes = examples.map((result) => result.gene);
+  const higher = examples.filter((result) => result.difference > 0);
+  const geneList = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+  const exampleHeadline = higher.some((result) => result !== data)
+    ? `${geneList.format(higher.map((result) => result.gene))} had higher average readings in tumour samples.`
+    : '';
   const parts = [];
-  // What the visitor asked, what is being answered, and what was calculated stay separate.
+  // The paired caveat stays visible, before the comparison it qualifies.
+  if (designWasChanged(state)) {
+    parts.push(el('p', { class: 'problem soft' }, [
+      daily(document.createTextNode('You switched to comparing group averages.'), 'span'),
+      nerdy(document.createTextNode('You asked for a paired result. This is not one. It compares the average of all samples in each group, which is a different analysis.'), 'span'),
+    ]));
+  }
+  // Keep both the original question and the measured comparison available.
+  const questions = [];
   if (state.asked) {
-    parts.push(el('p', { class: 'asked' }, [el('span', { class: 'asked-label', text: 'You asked: ' }), document.createTextNode(state.asked)]));
+    questions.push(el('p', { class: 'asked' }, [el('span', { class: 'asked-label', text: 'You asked: ' }), document.createTextNode(state.asked)]));
   }
   if (state.narrowed) {
-    parts.push(el('p', { class: 'asked' }, [el('span', { class: 'asked-label', text: 'Answered here as: ' }), document.createTextNode(state.narrowed)]));
+    questions.push(el('p', { class: 'asked' }, [el('span', { class: 'asked-label', text: 'Answered here as: ' }), document.createTextNode(state.narrowed)]));
   }
-  if (designWasChanged(state)) {
-    parts.push(el('p', { class: 'problem soft', text: 'You asked for a paired result. This is not one. It compares the average of all samples in each group, which is a different analysis.' }));
-  }
-  parts.push(el('p', { class: 'compared' }, [
+  questions.push(el('p', { class: 'compared' }, [
     document.createTextNode('Compared here: '),
-    el('strong', { text: data.gene }),
+    el('strong', { text: examples.length ? geneList.format(exampleGenes) : data.gene }),
     document.createTextNode(` in \u201C${data.a.label}\u201D (first group) and \u201C${data.b.label}\u201D (second group), in study ${data.accession}.`),
   ]));
   const slideInfo = describeSlide(data, words);
-  // The overview slide: the sentence to say aloud, the real dots with both group names and
-  // averages, and one short block for where the data stop. Method and calculation are in the
-  // detailed view.
   const slideText = el('div', { class: 'slide-text' }, [
     el('p', { class: 'slide-label', text: 'In one sentence' }),
-    el('h4', { class: 'headline say-aloud', text: slideInfo.sentence }),
+    el('h4', { class: 'headline say-aloud' }, [
+      daily(document.createTextNode(exampleHeadline || slideInfo.dailySentence), 'span'),
+      nerdy(document.createTextNode(slideInfo.sentence), 'span'),
+    ]),
   ]);
-  const stop = el('div', { class: 'stop', attrs: { role: 'note', 'aria-labelledby': 'stop-title' } }, [
+  const stop = el('div', { class: 'stop', attrs: { id: 'stop-title', role: 'note', 'aria-label': 'Where these data stop' } }, [
     el('p', { class: 'step-kicker', text: '4 \u00B7 What This Proves vs. Leaves Open' }),
-    el('p', { class: 'stop-title', attrs: { id: 'stop-title' }, text: 'Where these data stop' }),
-    el('p', { class: 'limit-label', text: 'Limit' }),
-    el('p', { text: slideInfo.stop }),
+    el('p', { class: 'stop-title', text: 'Where these data stop' }),
+    el('p', { class: 'limit-label nerdy-only', text: 'Limit' }),
+    el('p', {}, [
+      nerdy(document.createTextNode(slideInfo.stop), 'span'),
+      daily(document.createTextNode(state.interpretation?.needs?.length
+        ? 'These readings cannot show that the gene causes the difference or predicts survival.'
+        : exampleHeadline ? 'Compared with nearby normal tissue in one study.' : 'This describes the samples in this study.'), 'span'),
+    ]),
   ]);
-  // The real study controls sit under the chart, between the plot and the limit.
-  const controlsBlock = el('div', { class: 'comparison-controls' });
+  const controlsBlock = el('details', { class: 'comparison-controls', attrs: { id: 'comparison-controls' } }, [el('summary', { text: 'Change gene or groups' })]);
+  if (controls?.contains(document.activeElement)) controlsBlock.open = true;
+  const dataLink = sourceLink(data.dataUrl, 'The data file');
+  const chart = el('details', { class: 'result-disclosure result-chart', attrs: { id: 'result-chart' } }, [
+    el('summary', { text: 'Chart and averages' }),
+    examples.length ? daily([
+      exampleAverages(examples, 1 + compare.examples.length),
+      el('h4', { text: `${data.gene} sample chart` }),
+    ]) : null,
+    el('div', { class: 'slide-figure' }, [statStrip(data, slideInfo), figure(data, slideInfo, words.scale)]),
+    dataLink ? el('p', {}, dataLink) : null,
+  ]);
   parts.push(el('section', { class: 'slide', attrs: { 'aria-labelledby': 'result-slide-title' } }, [
     el('h3', { class: 'result-kind', attrs: { id: 'result-slide-title', tabindex: '-1' }, text: words.title }),
     el('div', { class: 'slide-grid' }, [
       slideText,
-      el('div', { class: 'slide-figure' }, [statStrip(data), figure(data, slideInfo, words.scale)]),
-      controlsBlock,
       stop,
+      chart,
+      controlsBlock,
     ]),
   ]));
-  // Where the two views differ, say so, and let the visitor change view from here.
-  const toNerdy = el('button', { class: 'button', text: 'Switch to Nerdy: show the value behind each dot', attrs: { type: 'button' } });
-  toNerdy.addEventListener('click', () => switchView('nerdy', 'result-detail-title'));
-  parts.push(daily(el('div', { class: 'view-prompt' }, [
-    el('p', { class: 'muted', text: 'Want to check a dot? Nerdy lists every sample ID and deposited value behind this picture, with the probe and the data file. The result stays the same.' }),
-    toNerdy,
-  ])));
-  parts.push(paperContext(data, 'result'));
   const links = el('ul', { class: 'source-links' });
-  for (const [href, label] of [[data.paperUrl, 'Read the paper'], [data.studyUrl, 'Study record'], [data.dataUrl, 'The data file']]) {
+  for (const [href, label] of [[data.paperUrl, 'Read the paper'], [data.studyUrl, 'Study record']]) {
     const a = sourceLink(href, label);
     if (a) links.append(el('li', {}, a));
   }
-  if (links.childElementCount) parts.push(el('div', { class: 'sources' }, [el('p', { class: 'field-label', text: 'Sources' }), links]));
+  parts.push(paperDisclosure(data, 'result', 'Paper and study', [
+    links.childElementCount ? links : null,
+    el('details', { class: 'result-question-detail' }, [el('summary', { text: 'Questions compared' }), ...questions]),
+  ]));
+  const toNerdy = el('button', { class: 'button', text: 'Switch to Nerdy', attrs: { type: 'button' } });
+  toNerdy.addEventListener('click', () => switchView('nerdy', 'result-detail-title'));
   const mismatch = [data.a, data.b].filter((g) => g.n !== g.samples.length)
     .map((g) => `${g.label}: the group lists ${g.n} samples and ${g.samples.length} have values.`);
   const paired = data.paired;
   const toDaily = el('button', { class: 'button', text: 'Switch to Daily: back to the overview', attrs: { type: 'button' } });
   toDaily.addEventListener('click', () => switchView('daily', 'result-slide-title'));
-  parts.push(nerdy([
+  parts.push(el('details', { class: 'result-disclosure result-methods', attrs: { id: 'result-methods' } }, [
+    el('summary', { text: 'Sample values and methods' }),
     el('h3', { attrs: { id: 'result-detail-title', tabindex: '-1' }, text: 'Behind the dots' }),
     el('p', { text: `Each row below is one sample's deposited value, from probe ${data.probe} of ${data.gene}.${dotSummary(data).notDrawn ? ' Rows marked "not drawn" are not among the dots.' : ' Each row is one dot in the picture.'} The full figure description is shown under the picture.` }),
-    toDaily,
+    nerdy(toDaily),
+    daily(toNerdy),
     // The values come first, then where they came from. Metadata and calculation follow.
     sampleTable(data),
     sampleSources(data),
@@ -820,6 +962,9 @@ function updateBuildControl(state) {
   const busy = packageLoading || snap?.status === 'loading';
   const ready = snap?.status === 'done';
   button.disabled = Boolean(reason) || busy || ready;
+  // A finished build is a quiet, disabled outline. Only the download stays the filled action.
+  button.classList[ready ? 'remove' : 'add']('button-primary');
+  button.classList[ready ? 'add' : 'remove']('is-done');
   button.setAttribute('aria-busy', busy ? 'true' : 'false');
   const label = busy ? 'Building the package\u2026' : ready ? 'Package built for this comparison' : 'Build the checked Automics package';
   if (button.textContent !== label) button.textContent = label;
@@ -945,26 +1090,75 @@ function placeAskForm(state) {
 }
 
 // The two group averages and the difference, read from the same reply as the figure.
-function statStrip(data) {
-  const cell = (label, value) => el('div', { class: 'stat-val' }, [el('dt', { text: label }), el('dd', { text: value })]);
+// Nerdy keeps the raw study labels and the calculation wording. Daily uses the short group
+// names of the overview (group.short), falling back to the raw label, and says the direction once.
+function statStrip(data, slideInfo) {
+  const text = (value) => document.createTextNode(value);
   // n counts the values actually used. The deposited total is added when it differs.
   const countOf = (g) => (g.samples.length !== g.n
     ? `n = ${g.samples.length} of ${g.n} listed`
     : `n = ${g.samples.length}`);
-  const difference = data.paired
-    ? cell(`Average of paired differences, a minus b (${data.paired.nPairs} pairs)`, formatValue(data.difference))
-    : cell('Difference of averages, a minus b (not paired)', formatValue(data.difference));
-  return el('dl', { class: 'stat-strip' }, [
-    cell(`${data.a.label}: average (${countOf(data.a)})`, formatValue(data.a.mean)),
-    cell(`${data.b.label}: average (${countOf(data.b)})`, formatValue(data.b.mean)),
-    difference,
+  const shortName = (key, g) => (slideInfo?.groups || []).find((x) => x.key === key)?.short || g.label;
+  // Each label is written once per view. Daily and Nerdy share one dt and one dd per cell.
+  const cell = ({ nerdyNodes, dailyNodes, value }) => el('div', { class: 'stat-val' }, [
+    el('dt', {}, [nerdy(nerdyNodes, 'span'), daily(dailyNodes, 'span')]),
+    el('dd', { text: value }),
   ]);
+  const groupCell = (key, g) => {
+    const count = countOf(g);
+    return cell({
+      nerdyNodes: [text(`${g.label}: average (${count})`)],
+      dailyNodes: [text(`${shortName(key, g)} average (${count})`)],
+      value: formatValue(g.mean),
+    });
+  };
+  // Daily keeps the third label to one short word so it fits a phone. The calculation and the
+  // scale go in the one helper line under the strip.
+  const difference = data.paired
+    ? cell({
+      nerdyNodes: [text(`Average of paired differences, a minus b (${data.paired.nPairs} pairs)`)],
+      dailyNodes: [text('Paired difference')],
+      value: formatValue(data.difference),
+    })
+    : cell({
+      nerdyNodes: [text('Difference of averages, a minus b (not paired)')],
+      dailyNodes: [text('Difference')],
+      value: formatValue(data.difference),
+    });
+  const strip = el('dl', { class: 'stat-strip' }, [groupCell('a', data.a), groupCell('b', data.b), difference]);
+  const helper = data.paired
+    ? `Paired difference: average of ${data.paired.nPairs} matched-pair differences, first minus second. Values use the study\u2019s original scale.`
+    : 'Difference: first average minus second average, not paired. Values use the study\u2019s original scale.';
+  // The helper sits right under the numbers. Daily only, because Nerdy has the calculation notes.
+  return el('div', { class: 'stat-block' }, [
+    strip,
+    daily(text(helper), 'p'),
+  ]);
+}
+
+function dailyOutcome(state, current) {
+  const { search, study, probes, compare } = state;
+  const slots = [search, study, probes, compare];
+  if (slots.some((slot) => slot.status === 'error')) return 'error';
+  if (search.status === 'loading' || study.status === 'loading' || compare.status === 'loading') return 'loading';
+  const busy = slots.some((slot) => slot.status === 'loading');
+  if (busy || state.notice || state.groupsNotice) return '';
+  if (current) return 'result';
+  if (study.status === 'done' && compare.status === 'idle') return 'study';
+  if (search.status === 'done' && study.status === 'idle') return 'search';
+  return '';
 }
 
 function render(state) {
   document.body.dataset.mode = state.mode;
   const current = compareIsCurrent(state) && state.study.status === 'done' && state.compare.status === 'done';
+  if (current && state.mode === 'daily' && document.body.dataset.result !== 'yes' &&
+      $('step-study').contains(document.activeElement)) {
+    focusAfter = 'step-result-title';
+  }
   document.body.dataset.result = current ? 'yes' : 'no';
+  // Which outcome Daily shows. CSS hides the duplicate #status line for the outcomes it names.
+  document.body.dataset.dailyOutcome = dailyOutcome(state, current);
   placeAskForm(state);
   for (const input of document.querySelectorAll('input[name="mode"]')) input.checked = input.value === state.mode;
   for (const input of document.querySelectorAll('input[data-grill]')) input.checked = state.grill[input.dataset.grill] === input.value;
@@ -986,6 +1180,8 @@ function render(state) {
   renderProbes(state);
   renderGroups(state);
   renderResult(state);
+  syncResultDisclosures(state.mode);
+  placeResultSearch(state.mode === 'daily' && current);
   renderService(state);
   renderPackageArea(state);
 
@@ -996,8 +1192,13 @@ function render(state) {
   // While the real comparison is on its way, say so near the top of the flow. It is not a result.
   const wantsResult = focusAfter === 'step-result-title';
   const journey = wantsResult ? journeyStep(state) : '';
-  const pendingText = journey === 'wait' ? 'Loading the real comparison from public GEO records. This is not a result yet.' : '';
-  if ($('pending-note').textContent !== pendingText) $('pending-note').textContent = pendingText;
+  const pending = $('pending-note');
+  if (Boolean(pending.textContent) !== (journey === 'wait')) {
+    pending.replaceChildren(...(journey === 'wait' ? [
+      daily(document.createTextNode('Checking the study…'), 'span'),
+      nerdy(document.createTextNode('Loading the real comparison from public GEO records. This is not a result yet.'), 'span'),
+    ] : []));
+  }
 
   if (wantsResult) {
     // A direct journey survives the idle states between its requests. It ends when the result
@@ -1017,6 +1218,12 @@ function render(state) {
     }
   }
   $('result-next').hidden = state.compare.status !== 'done';
+}
+
+// The controller starts a search synchronously, up to its first network wait. If this click
+// mounted one, bring its list to the visitor now. A direct study open leaves search idle.
+function showTopicSearch() {
+  if (controller.getState().search.status !== 'idle') moveTo($('step-studies-title'));
 }
 
 function moveTo(target) {
@@ -1131,8 +1338,9 @@ function wire() {
   $('question').addEventListener('input', (e) => controller.setQuestion(e.target.value));
   $('ask-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    focusAfter = 'step-search-title';
+    focusAfter = isFeaturedQuestion(controller.getState().question) ? 'step-result-title' : 'step-search-title';
     controller.submitQuestion();
+    revealPending();
   });
   for (const button of document.querySelectorAll('[data-example]')) {
     button.addEventListener('click', () => {
@@ -1144,8 +1352,9 @@ function wire() {
   }
   for (const button of document.querySelectorAll('[data-featured]')) {
     button.addEventListener('click', () => {
-      focusAfter = 'step-search-title';
+      focusAfter = 'step-result-title';
       controller.runFeatured();
+      revealPending();
     });
   }
   $('needs-worked').addEventListener('click', () => {
@@ -1170,10 +1379,12 @@ function wire() {
   $('needs-offer').addEventListener('click', () => {
     cancelPendingFocus();
     controller.useOffer();
+    showTopicSearch();
   });
   $('needs-continue').addEventListener('click', () => {
     cancelPendingFocus();
     controller.acknowledgeNeeds();
+    showTopicSearch();
   });
   $('terms').addEventListener('input', (e) => controller.setTerms(e.target.value));
   $('accession').addEventListener('input', (e) => controller.setAccession(e.target.value));
@@ -1194,6 +1405,11 @@ function wire() {
       if (input.checked) controller.setDesign(input.value);
     });
   }
+  // The Primary Study link may point at controls inside the collapsed disclosure. Open it first,
+  // then let the anchor scroll to the controls as usual.
+  document.querySelectorAll('a[href="#step-study-title"]')[0]?.addEventListener('click', () => {
+    $('comparison-controls')?.setAttribute('open', '');
+  });
   // The package and the copy buttons are the only things that load js/handoff.js.
   $('package-build').addEventListener('click', buildPackage);
   for (const button of document.querySelectorAll('[data-copy]')) button.addEventListener('click', () => copyFixedCommand(button));
@@ -1225,8 +1441,9 @@ function startFromAddress() {
     controller.runExample('kidney');
     revealPending();
   } else if (params.get('ask') === 'featured') {
-    focusAfter = 'step-search-title';
+    focusAfter = 'step-result-title';
     controller.runFeatured();
+    revealPending();
   }
 }
 

@@ -11,7 +11,7 @@
 //   - `design` is the kind of comparison being requested. A paired request is never answered
 //     with ordinary group averages unless the visitor explicitly switches `design`.
 
-import { FEATURED_QUESTION, WORKED_ROUTES, alternativeRouteFor, applyClaim, interpretQuestion, parseStudyId, workedRouteFor } from './query.js';
+import { FEATURED_QUESTION, KIDNEY_ROUTE, WORKED_ROUTES, alternativeRouteFor, applyClaim, interpretQuestion, isFeaturedQuestion, parseStudyId, workedRouteFor } from './query.js';
 import { allowedGroups, groupsArePair, pinGroups, suggestGroups } from './present.js';
 
 export const MODES = ['daily', 'nerdy'];
@@ -47,6 +47,12 @@ export const EXAMPLES = Object.freeze([
 ]);
 
 const GENE_RE = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,30}$/;
+
+// Two further examples measured in the same GDS507 deposit. Group averages are retrieved live.
+const KIDNEY_EXAMPLES = [
+  { gene: 'ANGPTL4', probe: '223333_s_at' },
+  { gene: 'NNMT', probe: '231559_at' },
+];
 
 const GROUP_REFUSED = 'Those two groups cannot be compared. Choose two different groups from the same factor that share no samples.';
 
@@ -238,12 +244,19 @@ export function createController({ api, onChange = () => {} }) {
   async function maybeCompare() {
     const request = compareRequest(state);
     if (!request) return;
+    const featured = state.route === KIDNEY_ROUTE.id && request.accession === KIDNEY_ROUTE.accession
+      && request.gene === KIDNEY_ROUTE.gene && !request.design && isFeaturedQuestion(state.asked);
+    const pair = featured ? pinGroups(state.study.data.groups, KIDNEY_ROUTE.groups) : null;
+    const showExamples = pair?.a === request.a && pair?.b === request.b;
     set({ compare: { status: 'loading', data: null, error: null, request } });
     const { id, signal } = begin('compare');
     try {
-      const data = await api.compare(request, { signal });
+      const main = api.compare(request, { signal });
+      const examples = showExamples ? KIDNEY_EXAMPLES.map((example) => api.compare({ ...request, ...example }, { signal, timeoutMs: 12000 })) : [];
+      const [data, settled] = await Promise.all([main, Promise.allSettled(examples)]);
       if (!live('compare', id)) return;
-      set({ compare: { status: 'done', data, error: null, request } });
+      const extra = settled.map((result) => result.status === 'fulfilled' && result.value.sha256 === data.sha256 ? result.value : null);
+      set({ compare: { status: 'done', data, error: null, request, ...(showExamples ? { examples: extra } : {}) } });
     } catch (error) {
       if (!live('compare', id)) return;
       set({ compare: { status: 'error', data: null, error, request } });
@@ -278,6 +291,12 @@ export function createController({ api, onChange = () => {} }) {
     });
     if (interpretation.needs.length) return Promise.resolve();
     return accession ? openStudy(accession) : doSearch();
+  }
+
+  function startFeatured(interpretation) {
+    return startFrom(interpretation, {
+      accession: KIDNEY_ROUTE.accession, gene: KIDNEY_ROUTE.gene, route: KIDNEY_ROUTE.id, question: interpretation.text,
+    });
   }
 
   const actions = {
@@ -320,7 +339,7 @@ export function createController({ api, onChange = () => {} }) {
         set({ notice: 'Type a question first.' });
         return Promise.resolve();
       }
-      return startFrom(interpretation);
+      return isFeaturedQuestion(interpretation.text) ? startFeatured(interpretation) : startFrom(interpretation);
     },
 
     runExample(id) {
@@ -330,10 +349,8 @@ export function createController({ api, onChange = () => {} }) {
       return startFrom(interpretation, { accession: example.accession || '', gene: example.gene || interpretation.genes[0] || '', route: example.route || '', question: example.question });
     },
 
-    // The featured question. Clicking it and typing the same words take the same path, so both
-    // reach the same guardrail before anything is fetched.
     runFeatured() {
-      return startFrom(interpretQuestion(FEATURED_QUESTION), { question: FEATURED_QUESTION });
+      return startFeatured(interpretQuestion(FEATURED_QUESTION));
     },
 
     // The direct route to the real worked comparison for the flagged question. The visitor's

@@ -26,6 +26,18 @@ const NOT_GENES = new Set([
   'TNF-A', 'BMI', 'GDS', 'GSE', 'CAGE', 'GSM',
 ]);
 
+// "How long can people stay healthy" and "How long is it safe": a duration of health or safety.
+// The words between "how long" and the outcome are generic framing, not a topic.
+const HEALTH_DURATION_RE = /\bhow long\b[^.!?]*?\b(stay healthy|be healthy|remain healthy|be safe|is it safe)\b/i;
+
+// Only the generic framing at the start of a health-duration question. Anything between "how long"
+// and the outcome that names a disease or organism stays, so it still reaches the search words.
+const HEALTH_DURATION_PREFIX_RE = /^\s*how long (?:(?:can|could|do|will|would) (?:people|humans|someone|anyone|a person|we|you|i) (?:stay|be|remain) (?:healthy|safe)|is it safe)\b/i;
+
+// Plain wording for lack of sleep. Used only for a health-duration question, where the words sent to
+// search use one canonical term. An ordinary question keeps the visitor's own words.
+const SLEEP_LOSS_RE = /\b(without sleeping|without sleep|lack of sleep|sleep loss)\b/gi;
+
 // Other kinds of evidence. Gene-expression readings cannot answer these.
 const NEED_KINDS = [
   {
@@ -69,6 +81,14 @@ const NEED_KINDS = [
     label: 'personal health',
     short: 'Your own health needs a clinician',
     message: 'This page cannot say anything about your own health or anyone else\'s. It describes published research data only.',
+  },
+  {
+    kind: 'health_duration',
+    word: /^$/,
+    phrase: HEALTH_DURATION_RE,
+    label: 'health duration',
+    short: 'How long people can stay healthy needs health outcomes measured over time',
+    message: 'A safe or healthy duration needs health outcomes followed over time. A comparison of gene readings between groups cannot give one, and this page does not give a safe duration.',
   },
 ];
 
@@ -168,9 +188,15 @@ export function interpretQuestion(raw) {
   const withoutAccession = text.replace(new RegExp(ACCESSION_RE.source, 'gi'), ' ');
   const genes = findGenes(withoutAccession);
   const needs = findNeeds(withoutAccession);
+  // Only a health-duration question drops its generic opening words and uses the canonical sleep term.
+  // Any other question sends its topic words as typed.
+  const healthDuration = needs.some((n) => n.kind === 'health_duration');
+  const searchText = healthDuration
+    ? withoutAccession.replace(HEALTH_DURATION_PREFIX_RE, ' ').replace(SLEEP_LOSS_RE, 'sleep deprivation')
+    : withoutAccession;
   // When the question asks for other evidence, words such as "survival" or "cause" describe
   // that evidence, not the topic, so they are left out of the search words.
-  const allTerms = topicTerms(withoutAccession, genes);
+  const allTerms = topicTerms(searchText, genes);
   const terms = needs.length ? allTerms.filter((t) => !isNeedWord(t)) : allTerms;
   return {
     text,
@@ -210,21 +236,25 @@ export function legacyRedirect(hash) {
 // ---------- the featured question and its worked route ----------
 
 // The question the front page offers first. Clicking it and typing it take the same path.
-export const FEATURED_QUESTION = 'Does EGLN3 cause kidney cancer or predict survival?';
+export const FEATURED_QUESTION = 'Which genes are more active in kidney tumours?';
+
+export function isFeaturedQuestion(text) {
+  const question = text.trim().replace(/\?$/, '').trimEnd().replace(/\s+/g, ' ');
+  return /^(?:which|what(?: sort of)?) genes are more active in kidney tumou?rs$/i.test(question);
+}
 
 // A known, answerable measurement question tied to one real study. It stores where to look
 // (study, gene, group names) and never a result. The numbers always come from the service.
-export const WORKED_ROUTES = Object.freeze([
-  {
-    id: 'kidney',
-    accession: 'GDS507',
-    gene: 'EGLN3',
-    topics: ['kidney', 'renal'],
-    narrower: 'How does EGLN3 activity differ between kidney tumours and nearby normal tissue?',
-    // Group labels as the study may word them, lower case. The first group listed is group A.
-    groups: Object.freeze({ a: ['rcc', 'renal clear cell carcinoma', 'tumor', 'tumour'], b: ['normal'] }),
-  },
-]);
+export const KIDNEY_ROUTE = Object.freeze({
+  id: 'kidney',
+  accession: 'GDS507',
+  gene: 'EGLN3',
+  topics: ['kidney', 'renal'],
+  narrower: 'How does EGLN3 activity differ between kidney tumours and nearby normal tissue?',
+  // Group labels as the study may word them, lower case. The first group listed is group A.
+  groups: Object.freeze({ a: ['rcc', 'renal clear cell carcinoma', 'tumor', 'tumour'], b: ['normal'] }),
+});
+export const WORKED_ROUTES = Object.freeze([KIDNEY_ROUTE]);
 
 // The worked route that fits a flagged question, or null. It needs the route's gene and one of
 // its topic words in the question. A question that names a different study or any series is
